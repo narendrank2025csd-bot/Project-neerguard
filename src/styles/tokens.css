@@ -1,0 +1,123 @@
+/**
+ * PROJECT NEERGUARD — Design System Tokens
+ *
+ * Semantic CSS custom properties for a government-grade civic water-management
+ * platform. Colours follow a disciplined 60-30-10 neutral/structural/accent
+ * distribution using cool civic neutrals, navy authority tones, and restrained
+ * water-teal interactive accents.
+ */
+
+:root {
+  /* Brand & primary tones */
+  --ng-color-navy-950: #0a1d30;
+  --ng-color-navy-900: #0f2942;
+  --ng-color-navy-800: #163a5c;
+  --ng-color-navy-700: #1e4b73;
+  --ng-color-navy-100: #e7eef4;
+  --ng-color-navy-50: #f2f6f9;
+
+  /* Secondary accent (water teal — primary interactive accent) */
+  --ng-color-teal-800: #07474c;
+  --ng-color-teal-700: #08575d;
+  --ng-color-teal-600: #0b6e75;
+  --ng-color-teal-100: #dceef0;
+  --ng-color-teal-50: #edf6f7;
+
+  /* Cool structural neutrals (60% canvas, 30% surfaces) */
+  --ng-color-canvas: #f4f6f8;
+  --ng-color-surface: #ffffff;
+  --ng-color-surface-subtle: #eef2f5;
+  --ng-color-surface-hover: #f7f9fb;
+  --ng-color-surface-sunken: #e8edf2;
+
+  /* Borders & dividers */
+  --ng-color-border-subtle: #d6dfe6;
+  --ng-color-border-default: #c3cfd9;
+  --ng-color-border-strong: #9fb0be;
+
+  /* Typography ink hierarchy (WCAG AA >= 4.5:1 on white/canvas) */
+  --ng-color-ink-primary: #102030;
+  --ng-color-ink-secondary: #33475b;
+  --ng-color-ink-muted: #52667a;
+  --ng-color-ink-disabled: #7d8e9f;
+  --ng-color-ink-inverse: #ffffff;
+  --ng-color-ink-inverse-muted: #cbd7e2;
+
+  /* Semantic status palette (always paired with text/icon, never hue alone) */
+  --ng-color-success-fg: #166534;
+  --ng-color-success-bg: #edf7f0;
+  --ng-color-success-border: #b7dfc3;
+
+  --ng-color-warning-fg: #854d0e;
+  --ng-color-warning-bg: #fef7e6;
+  --ng-color-warning-border: #e6c87a;
+
+  --ng-color-danger-fg: #991b1b;
+  --ng-color-danger-bg: #fdf0f0;
+  --ng-color-danger-border: #e9bcbc;
+
+  --ng-color-info-fg: #1e40af;
+  --ng-color-info-bg: #eff4fc;
+  --ng-color-info-border: #bfd2f2;
+
+  /* Data provenance notice tokens */
+  --ng-color-provenance-fg: #6b4c0c;
+  --ng-color-provenance-bg: #fff8e6;
+  --ng-color-provenance-border: #d9a441;
+
+  /* Typography families */
+  --ng-font-sans: "Public Sans", "Noto Sans Tamil", system-ui, -apple-system, sans-serif;
+  --ng-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Typography scale */
+  --ng-text-xs: 0.75rem;      /* 12px */
+  --ng-text-sm: 0.875rem;     /* 14px */
+  --ng-text-base: 0.9375rem;  /* 15px */
+  --ng-text-lg: 1.125rem;     /* 18px */
+  --ng-text-xl: 1.25rem;      /* 20px */
+  --ng-text-2xl: 1.5rem;      /* 24px */
+
+  /* Spacing scale */
+  --ng-space-1: 0.25rem;
+  --ng-space-2: 0.5rem;
+  --ng-space-3: 0.75rem;
+  --ng-space-4: 1rem;
+  --ng-space-5: 1.25rem;
+  --ng-space-6: 1.5rem;
+  --ng-space-8: 2rem;
+  --ng-space-10: 2.5rem;
+  --ng-space-12: 3rem;
+
+  /* Border radii (restrained civic geometry) */
+  --ng-radius-xs: 0.125rem;   /* 2px */
+  --ng-radius-sm: 0.25rem;    /* 4px */
+  --ng-radius-md: 0.375rem;   /* 6px */
+  --ng-radius-lg: 0.5rem;     /* 8px */
+
+  /* Elevation (single-level restrained depth) */
+  --ng-shadow-none: none;
+  --ng-shadow-sm: 0 1px 2px 0 rgba(16, 32, 48, 0.05);
+  --ng-shadow-md: 0 4px 12px -2px rgba(16, 32, 48, 0.08), 0 1px 3px 0 rgba(16, 32, 48, 0.05);
+  --ng-shadow-overlay: 0 12px 28px -4px rgba(10, 29, 48, 0.16);
+
+  /* Layout dimensions */
+  --ng-sidebar-width: 16.5rem;          /* 264px */
+  --ng-sidebar-width-collapsed: 4.5rem; /* 72px */
+  --ng-topbar-height: 3.75rem;          /* 60px */
+  --ng-content-max-width: 82rem;        /* 1312px */
+
+  /* Z-index layers */
+  --ng-z-base: 0;
+  --ng-z-sticky: 20;
+  --ng-z-sidebar: 30;
+  --ng-z-drawer: 40;
+  --ng-z-popover: 50;
+  --ng-z-tooltip: 60;
+
+  /* Focus ring & motion */
+  --ng-focus-ring-color: #0b6e75;
+  --ng-focus-ring-width: 2px;
+  --ng-focus-ring-offset: 2px;
+  --ng-motion-duration: 160ms;
+  --ng-motion-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}

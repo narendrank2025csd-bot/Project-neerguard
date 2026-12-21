@@ -1,0 +1,6 @@
+{
+  "name": "NEERGUARD",
+  "description": "Intelligent water-management and water-loss prevention platform for Tamil Nadu.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

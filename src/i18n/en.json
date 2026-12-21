@@ -1,0 +1,1095 @@
+{
+  "brand": {
+    "name": "NEERGUARD",
+    "shortName": "NEERGUARD",
+    "subtitle": "Tamil Nadu Water Management & Loss Prevention Platform"
+  },
+  "language": {
+    "label": "Language",
+    "en": "English",
+    "ta": "தமிழ்"
+  },
+  "accessibility": {
+    "skipToContent": "Skip to main content"
+  },
+  "notice": {
+    "provenanceTitle": "Development Foundation — No Live Government Data",
+    "provenanceBody": "Stages 1–5 foundations are complete, and Stage 6 Government Command Centre is active. Operational modules use explicitly labelled synthetic datasets during development and must never be represented as live utility measurements.",
+    "provenanceShort": "Development shell active — no live government data is displayed."
+  },
+  "nav": {
+    "accountAriaLabel": "Primary navigation",
+    "signIn": "Sign In",
+    "register": "Register",
+    "foundationOverview": "Platform Overview",
+    "designSystem": "Design System",
+    "logout": "Sign Out"
+  },
+  "sidebar": {
+    "ariaLabel": "Application navigation",
+    "collapse": "Collapse sidebar",
+    "expand": "Expand sidebar",
+    "openMenu": "Open navigation menu",
+    "closeMenu": "Close navigation menu",
+    "noModules": "No modules are assigned to this account role.",
+    "groups": {
+      "oversight": "Oversight",
+      "analytics": "Water Analytics",
+      "operations": "Field & GIS Operations",
+      "reporting": "Intelligence & Reports",
+      "administration": "System Administration"
+    }
+  },
+  "topbar": {
+    "breadcrumbLabel": "Breadcrumb",
+    "searchPlaceholder": "Global search (soon)",
+    "searchComingSoon": "Global search will be connected once operational modules are live.",
+    "notifications": "Notifications",
+    "notificationsComingSoon": "Operational alerts will arrive in Stage 08+ with leakage monitoring.",
+    "comingSoon": "Coming soon",
+    "userMenu": "Open user profile menu"
+  },
+  "auth": {
+    "loginTitle": "Official Sign In",
+    "loginSubtitle": "Authenticate using your registered Firebase account. Operational access requires administrator approval.",
+    "registerTitle": "Request Account Access",
+    "registerSubtitle": "New accounts default to Pending Approval and receive zero operational privileges until reviewed by a System Administrator.",
+    "fullName": "Full Name",
+    "email": "Official Email Address",
+    "password": "Password",
+    "passwordHint": "Minimum 8 characters",
+    "submitLogin": "Sign In",
+    "submitRegister": "Create Pending Account",
+    "googleSignIn": "Continue with Google",
+    "noAccount": "Need access?",
+    "haveAccount": "Already registered?",
+    "loading": "Verifying authentication session…",
+    "notConfiguredTitle": "Firebase Client Configuration Required",
+    "notConfiguredBody": "Live sign-in is disabled because VITE_FIREBASE_* environment variables are not configured in this environment. No simulated or fake login is substituted.",
+    "pendingTitle": "Account Awaiting Approval",
+    "pendingBody": "Your identity has been verified, but your NEERGUARD account is still pending review by a System Administrator.",
+    "rejectedTitle": "Account Request Rejected",
+    "rejectedBody": "Your request for NEERGUARD access was rejected. Contact your department administrator if you believe this is an error.",
+    "suspendedTitle": "Account Suspended",
+    "suspendedBody": "Your access to NEERGUARD has been suspended. Protected operational resources are unavailable.",
+    "accessDeniedTitle": "Access Denied",
+    "accessDeniedBody": "Your role or jurisdiction assignment does not permit access to this resource.",
+    "refreshStatus": "Refresh Account Status",
+    "errors": {
+      "generic": "Authentication failed. Please verify your credentials and try again.",
+      "weakPassword": "Password must be at least 8 characters long.",
+      "invalidEmail": "Enter a valid email address."
+    }
+  },
+  "roles": {
+    "GOV_ADMIN": "Government Administrator",
+    "ENGINEER": "Water Department Engineer",
+    "FIELD_OFFICER": "Field Officer",
+    "SYSTEM_ADMIN": "System Administrator",
+    "UNASSIGNED": "Pending Role Assignment"
+  },
+  "shell": {
+    "signedInAs": "Signed in as",
+    "jurisdiction": "Assigned Jurisdiction Scope",
+    "statewide": "Statewide Oversight",
+    "scopedCounts": "Districts / Zones",
+    "permittedModules": "Role-Permitted Modules",
+    "upcomingBadge": "Upcoming Stage",
+    "modulePrefix": "Module",
+    "stagePrefix": "Stage",
+    "workspaceFoundation": "Workspace Foundation",
+    "upcomingDescription": "Structural shell, navigation, and permission gating are ready. Live backend data will connect in the scheduled stage.",
+    "emptyModuleTitle": "Module implementation scheduled",
+    "emptyModuleBody": "No operational measurements or mock records are shown here. Deterministic backend analytics and database queries will populate this module in its dedicated stage.",
+    "accessVerifiedTitle": "Role & scope check active",
+    "accessVerifiedBody": "Navigation items and module access strictly reflect shared/permissions.ts rules enforced on the backend API.",
+    "modules": {
+      "command_centre": "Government Command Centre",
+      "water_intelligence": "Water Intelligence",
+      "leakage_intelligence": "Leakage Intelligence",
+      "geographic_intelligence": "Geographic Intelligence",
+      "maintenance": "Maintenance Management",
+      "predictive_analytics": "Predictive Analytics",
+      "ai_assistant": "Gemini AI Assistant",
+      "reports": "Reports & Accountability",
+      "admin_users": "User Approval & Roles",
+      "admin_departments": "Departments & Settings",
+      "admin_settings": "Platform Configuration",
+      "admin_audit": "Security & Audit Logs"
+    },
+    "moduleDescriptions": {
+      "command_centre": "Executive district overview, non-revenue water posture, and department accountability.",
+      "water_intelligence": "IWA-aligned water balance accounting, input volumes, and authorised consumption analysis.",
+      "leakage_intelligence": "Deterministic anomaly review, night-flow deviations, and triage workflows.",
+      "geographic_intelligence": "District, zone, and pipeline network mapping using Leaflet and OpenStreetMap.",
+      "maintenance": "Field inspection scheduling, repair tracking, verification, and closure lifecycles.",
+      "predictive_analytics": "Forward risk scoring and asset prioritisation grounded in verified backend models.",
+      "ai_assistant": "Read-only operational explanation assistant grounded strictly in computed backend data.",
+      "reports": "Consolidated accountability exports, zone summaries, and provenance audit packs.",
+      "admin_users": "Review pending account requests, assign roles, and manage jurisdiction scopes.",
+      "admin_departments": "Configure Tamil Nadu water boards, municipal corporations, and department units.",
+      "admin_settings": "Manage platform-wide operational defaults without accessing water-loss writes.",
+      "admin_audit": "Inspect immutable security, approval, and administrative audit event records."
+    }
+  },
+  "commandCentre": {
+    "actions": {
+      "refresh": "Refresh"
+    },
+    "filters": {
+      "ariaLabel": "Filter Command Centre analytics",
+      "datePresetsLabel": "Date range presets",
+      "districtLabel": "District",
+      "allDistricts": "All authorized districts",
+      "originLabel": "Data origin",
+      "allOrigins": "All data origins"
+    },
+    "basis": {
+      "derived": "Derived water balance"
+    },
+    "provenance": {
+      "mixed": "Mixed data origins",
+      "syntheticBanner": "Synthetic development dataset (SYNTHETIC_DEMO) is included in this view. Values are not live government infrastructure measurements."
+    },
+    "kpis": {
+      "sectionLabel": "Command Centre key metrics",
+      "sivLabel": "System Input Volume",
+      "nrwLabel": "Non-Revenue Water",
+      "nrwNote": "Includes unbilled authorised",
+      "residualLabel": "Est. Residual Real Loss",
+      "residualNotMeasured": "Not directly measured",
+      "openOperationsLabel": "Open Anomalies / Active Inspections",
+      "openAnomaliesVsInspections": "Suspected & active workflow",
+      "confirmedPrefix": "Confirmed leaks"
+    },
+    "balance": {
+      "siv": "System Input Volume",
+      "bac": "Billed Authorised",
+      "uac": "Unbilled Authorised",
+      "nrw": "Non-Revenue Water",
+      "ufw": "Water Losses (UFW)",
+      "apparent": "Apparent Losses (est.)",
+      "residual": "Residual Real Loss (est.)",
+      "disclaimer": "Derived from deterministic IWA-TS-1.0.0 water-balance snapshots (UFW − Apparent Losses). NRW includes unbilled authorised consumption and is NOT equal to leakage. Field verification is required to confirm physical leakage."
+    },
+    "charts": {
+      "volumeLabel": "Volume",
+      "balanceTitle": "Water Balance Breakdown",
+      "balanceSubtitle": "IWA-aligned accounting components across authorized zones",
+      "trendTitle": "Supply & Loss Trends",
+      "trendSubtitle": "Period-by-period SIV, billed consumption, and total water losses"
+    },
+    "table": {
+      "sectionTitle": "District Performance Comparison",
+      "sectionDescription": "Deterministic district metrics scoped strictly to your authorized jurisdiction.",
+      "caption": "District water balance and operational comparison",
+      "district": "District",
+      "sivKl": "SIV (kL)",
+      "nrwPct": "NRW %",
+      "ufwPct": "UFW %",
+      "residualKl": "Residual Est. (kL)",
+      "completeness": "Completeness",
+      "confidence": "Confidence",
+      "openAnomalies": "Open Anomalies",
+      "activeInspections": "Active Inspections"
+    },
+    "confidence": {
+      "HIGH": "High",
+      "MEDIUM": "Medium",
+      "LOW": "Low",
+      "INSUFFICIENT_DATA": "Insufficient Data"
+    },
+    "anomalies": {
+      "title": "Leakage Anomaly Status",
+      "subtitle": "Separates suspected anomalies from field-confirmed leaks",
+      "total": "Total",
+      "suspected": "Suspected",
+      "confirmed": "Confirmed Leaks",
+      "resolved": "Resolved"
+    },
+    "severity": {
+      "CRITICAL": "Critical",
+      "HIGH": "High",
+      "MEDIUM": "Medium",
+      "LOW": "Low"
+    },
+    "inspections": {
+      "title": "Maintenance Inspection Lifecycle",
+      "subtitle": "Current field backlog, verification queue, and overdue posture across authorized zones",
+      "total": "Total",
+      "active": "Active",
+      "pendingVerification": "Pending Verification",
+      "overdue": "Overdue",
+      "closedSummary": "Closed or cancelled inspections"
+    },
+    "empty": {
+      "noSnapshotsShort": "No snapshots",
+      "chartTitle": "No water-balance snapshots",
+      "chartBody": "Adjust your date range or district filter, or load snapshots for authorized zones.",
+      "tableTitle": "No authorized districts in scope",
+      "tableBody": "No district records matched your jurisdiction scope and selected filters."
+    },
+    "dbUnavailable": {
+      "title": "Live Database Connection Required",
+      "body": "PostgreSQL is not configured in this environment. The Command Centre refuses to display fabricated operational statistics."
+    },
+    "errors": {
+      "loadTitle": "Unable to load Command Centre analytics",
+      "loadBody": "An error occurred while requesting Command Centre data from the server."
+    }
+  },
+  "dashboard": {
+    "awaitingIntegration": "Awaiting module stage",
+    "noOperationalData": "No operational data connected",
+    "filterLabel": "Filter records",
+    "filterPlaceholder": "Filter by code or name…",
+    "reset": "Reset",
+    "dateFrom": "From date",
+    "dateTo": "To date",
+    "placeholders": {
+      "slotOne": "Primary metric slot",
+      "slotTwo": "Secondary metric slot",
+      "slotThree": "Comparison metric slot",
+      "slotFour": "Coverage metric slot"
+    }
+  },
+  "designSystem": {
+    "bannerTitle": "UI Component Preview — No Operational Data",
+    "bannerBody": "This public page demonstrates the Stage 5 visual system, layout foundations, and accessible interactive primitives. It does not simulate authentication or display real government measurements.",
+    "title": "Design System & UI Foundations",
+    "subtitle": "Tokens, accessible Radix-based primitives, bilingual typography, and neutral workspace state components for PROJECT NEERGUARD.",
+    "versionTag": "Stage 05 Foundation",
+    "sections": {
+      "colors": "Colour Tokens",
+      "colorsDesc": "Cool civic neutrals (60% canvas, 30% surfaces) paired with navy authority and restrained water-teal interactive accents (10%).",
+      "controls": "Interactive Primitives",
+      "controlsDesc": "Accessible button variants, dialogs, dropdown menus, and tooltips with visible focus indicators.",
+      "forms": "Form Inputs & Validation",
+      "formsDesc": "Semantic labels, helper guidance, ARIA error alerts, and Radix keyboard-navigable selects.",
+      "statuses": "Status Indicators & Loading",
+      "statusesDesc": "Semantic state tags always paired with explicit text and iconography — never colour alone.",
+      "skeleton": "Skeleton Loading Placeholder",
+      "workspace": "Workspace State Foundations",
+      "workspaceDesc": "Toggle between empty, loading, and error states for reusable metric cards, tables, and chart containers."
+    },
+    "controls": {
+      "buttons": "Buttons & Overlays",
+      "buttonsDesc": "All controls maintain consistent height, contrast, and single-line label alignment.",
+      "primary": "Primary Action",
+      "secondary": "Secondary Action",
+      "outline": "Outline",
+      "ghost": "Ghost",
+      "danger": "Revoke",
+      "disabled": "Disabled",
+      "openDialog": "Open Dialog",
+      "dialogTitle": "Accessible Confirmation Dialog",
+      "dialogBody": "Focus is trapped inside the modal and Escape closes it cleanly.",
+      "dialogDetail": "NEERGUARD modals use Radix Dialog primitives to guarantee predictable keyboard interaction and screen-reader announcements.",
+      "close": "Close",
+      "openMenu": "Switch Table State",
+      "menuHeading": "Preview State",
+      "tooltipTrigger": "Provenance note",
+      "tooltipText": "All analytical values must display origin and calculation basis metadata."
+    },
+    "forms": {
+      "textLabel": "Zone or Unit Identifier",
+      "textPlaceholder": "Enter identifier…",
+      "textHelper": "Example structural input; no data is submitted on this preview page.",
+      "errorLabel": "Required Reference Field",
+      "errorMessage": "This field is required before continuing.",
+      "selectLabel": "Module Category",
+      "selectPlaceholder": "Select category",
+      "optionAll": "All modules"
+    },
+    "statuses": {
+      "pending": "Pending Approval",
+      "rejected": "Rejected",
+      "synthetic": "Synthetic Data"
+    },
+    "tableModes": {
+      "label": "Preview table state",
+      "empty": "Empty",
+      "loading": "Loading",
+      "error": "Error"
+    },
+    "table": {
+      "caption": "Component preview table schema",
+      "code": "Reference Code",
+      "name": "Zone / Asset Name",
+      "status": "Status",
+      "emptyTitle": "No operational rows loaded",
+      "emptyDescription": "This preview table intentionally contains zero mock records.",
+      "errorSample": "Simulated error preview to verify alert rendering and retry affordance."
+    },
+    "chart": {
+      "title": "Analytical Chart Container",
+      "subtitle": "Prepared for Stage 06+ Recharts visualisations",
+      "emptyTitle": "Chart viewport awaiting data",
+      "emptyDescription": "Verified series with explicit units and provenance tags will render inside this container."
+    },
+    "states": {
+      "emptyTitle": "Empty State Component",
+      "emptyBody": "Used when a query succeeds with zero matching records or before a module stage is implemented.",
+      "errorTitle": "Error State Component",
+      "errorBody": "Communicates recoverable failures clearly with accessible alert semantics and a retry action."
+    }
+  },
+  "sections": {
+    "architecture": "Validated Foundation",
+    "roadmap": "15-Stage Implementation Sequence",
+    "principles": "Core Engineering Safeguards",
+    "provenanceTaxonomy": "Data Provenance Taxonomy"
+  },
+  "states": {
+    "loading": "Loading platform specification…",
+    "errorTitle": "Unable to load architecture metadata",
+    "retry": "Retry"
+  },
+  "capabilities": {
+    "database": "PostgreSQL / PostGIS",
+    "auth": "Firebase Authentication",
+    "gemini": "Gemini Analytical Layer",
+    "analytics": "Analytics Engine",
+    "configured": "Configured",
+    "pending": "Pending Stage Setup",
+    "tsLocal": "TypeScript Local"
+  },
+  "origins": {
+    "SYNTHETIC_DEMO": "Synthetic development data",
+    "MANUAL_ENTRY": "Manually entered data",
+    "IMPORTED_OPERATIONAL": "Imported operational data",
+    "SENSOR_IOT": "Sensor / IoT data"
+  },
+  "principles": {
+    "iwa": "IWA-aligned water balance distinguishes NRW, UFW, apparent losses, and estimated residual losses.",
+    "rbac": "Strict server-side RBAC with district/zone isolation and pending approval for new accounts.",
+    "ai": "Gemini operates strictly read-only to explain verified calculations — never invents or alters records.",
+    "cost": "Local-first development with zero cloud provisioning or paid services enabled."
+  },
+  "stages": {
+    "COMPLETED": "Completed",
+    "IN_PROGRESS": "Active",
+    "PLANNED": "Planned",
+    "items": {
+      "architecture": "Final architecture and database validation",
+      "foundation": "Project structure and development environment",
+      "database_seed": "Database schema, migrations and synthetic seed data",
+      "auth_rbac": "Authentication, user approval and RBAC",
+      "app_shell": "Application shell, navigation and design system",
+      "command_centre": "Government Command Centre",
+      "water_intelligence": "Water Intelligence",
+      "leakage_intelligence": "Leakage Intelligence",
+      "geographic_intelligence": "Geographic Intelligence",
+      "maintenance": "Maintenance Management",
+      "predictive_analytics": "Predictive Analytics",
+      "ai_assistant": "Gemini AI Assistant",
+      "reports": "Reports and Accountability",
+      "system_admin": "System Administration",
+      "testing_security": "Full testing, security review and optimisation"
+    }
+  },
+  "waterIntelligence": {
+    "title": "Water Intelligence",
+    "subtitle": "Six-module analytical workspace covering distribution, consumption, NRW accounting, supply vs target benchmarks, anomaly rules, and telemetry data quality.",
+    "tabs": {
+      "distribution": "Distribution",
+      "consumption": "Consumption",
+      "nrw": "NRW Accounting",
+      "supplyDemand": "Supply & Target",
+      "anomalies": "Anomaly Signals",
+      "dataQuality": "Data Quality"
+    },
+    "filters": {
+      "startDate": "Start date",
+      "endDate": "End date",
+      "zone": "Distribution zone",
+      "allZones": "All authorised zones",
+      "origin": "Data origin",
+      "allOrigins": "All origins",
+      "applyReset": "Reset filters",
+      "refresh": "Refresh"
+    },
+    "banners": {
+      "synthetic": "Includes SYNTHETIC_DEMO records generated for development and validation. Values shown are not verified field measurements.",
+      "overlapExcluded": "Overlapping balance snapshots were detected and excluded under the canonical non-overlapping policy to prevent double counting."
+    },
+    "dbUnavailable": {
+      "title": "Live database required",
+      "body": "PostgreSQL is not configured in this environment. Water Intelligence analytics refuse to render fabricated fallback figures."
+    },
+    "errors": {
+      "loadTitle": "Unable to load Water Intelligence",
+      "loadBody": "Check your access scope or retry the request."
+    },
+    "common": {
+      "zone": "Zone",
+      "period": "Period",
+      "days": "Days",
+      "origin": "Origin",
+      "status": "Status",
+      "noData": "No records match the current filters and access scope.",
+      "basisLabel": "Basis",
+      "version": "Version"
+    },
+    "distribution": {
+      "disclaimer": "Per-capita supply (LPCD) reflects gross DMA System Input Volume divided by estimated population — NOT actual household consumption.",
+      "netDailySupply": "Net Daily Supply",
+      "grossLpcd": "Gross DMA Supply",
+      "targetAttainment": "Target Attainment",
+      "meteringCoverage": "Metering Coverage",
+      "trendTitle": "Historical Net Supply Rate (MLD)",
+      "tableTitle": "Zone Distribution Comparison",
+      "sivKl": "SIV (kL)",
+      "sivMld": "SIV (MLD)",
+      "lpcd": "LPCD (Gross)",
+      "targetMld": "Target (MLD)",
+      "attainmentPct": "Attainment %",
+      "meteringPct": "Metered %",
+      "completenessPct": "Completeness %"
+    },
+    "consumption": {
+      "billingLagBadge": "Billing lag applied once",
+      "note": "DMA-level IWA consumption categories only. Customer-category breakdowns are not stored in the database schema.",
+      "billedAuthorised": "Billed Authorised",
+      "unbilledAuthorised": "Unbilled Authorised",
+      "normalisedDaily": "Normalised Daily Consumption",
+      "billingLagShare": "Billing-Lag Share",
+      "trendTitle": "Authorised Consumption Trend (kL)",
+      "tableTitle": "Zone Daily Consumption Breakdown (kL/day)",
+      "dailyTotal": "Total/day",
+      "dailyBilledMetered": "Billed Metered/day",
+      "dailyBilledUnmetered": "Billed Unmetered/day",
+      "dailyUnbilled": "Unbilled/day",
+      "dailyLag": "Lag Adj./day",
+      "lagSharePct": "Lag Share %"
+    },
+    "nrw": {
+      "disclaimer": "Estimated residual real losses equal UFW minus estimated apparent losses. They are NOT directly measured physical leakage; negative residuals signal over-accounted consumption or meter discrepancies.",
+      "negativeAlert": "Over-accounted anomaly detected: one or more zones exhibit a negative residual real loss (preserved without clamping to zero).",
+      "nrwVolume": "NRW Volume",
+      "ufwVolume": "UFW (Water Losses)",
+      "apparentLosses": "Apparent Losses (Est.)",
+      "residualLoss": "Residual Real Loss (Est.)",
+      "uncertainty": "Uncertainty Margin (±1σ)",
+      "confidence": "Confidence",
+      "chartTitle": "Supply & Consumption Reconciliation (kL)",
+      "tableTitle": "Zone NRW & Residual Reconciliation",
+      "hypothesis": "Leading Hypothesis"
+    },
+    "supplyDemand": {
+      "disclaimer": "Configured target supply (MLD) is an operational benchmark, NOT measured consumer demand. Recorded supply-demand ratio compares SIV against authorised consumption.",
+      "forecastNote": "Forecasting is withheld until at least 12 consecutive verified operational monthly periods exist.",
+      "ratio": "Supply-Demand Ratio",
+      "varianceMld": "Variance vs Target (MLD)",
+      "variancePct": "Variance vs Target (%)",
+      "dailyConsumptionMld": "Consumption (MLD)",
+      "chartTitle": "Supply vs Target & Recorded Consumption (MLD)",
+      "tableTitle": "Zone Supply & Target Comparison",
+      "signal": "Balance Signal"
+    },
+    "anomalies": {
+      "policyNote": "Automated anomaly rules always emit suspected signals (isConfirmedLeak = false). Field inspection verification is required before confirming any physical leak.",
+      "evaluatedTotal": "Rule Signals",
+      "persistedTotal": "Persisted Events",
+      "confirmedLeaks": "Field-Confirmed Leaks",
+      "engineVersion": "Rule Engine",
+      "signalsTitle": "Evaluated Rule Signals",
+      "eventsTitle": "Persisted Anomaly Events",
+      "warningsTitle": "Sensor & Baseline Context Warnings",
+      "rule": "Rule",
+      "observed": "Observed",
+      "baseline": "Baseline",
+      "deltaPct": "Delta %",
+      "zScore": "z-Score",
+      "severity": "Severity",
+      "suspected": "Suspected only",
+      "calibrationWarning": "Calibration due (capped MEDIUM)",
+      "crossTagPrefix": "Cross-tag:"
+    },
+    "dataQuality": {
+      "totalCompleteness": "Total Completeness",
+      "activeCompleteness": "Active-Meter Completeness",
+      "interpolatedSlots": "Interpolated Slots",
+      "suspectSlots": "Suspect Slots",
+      "duplicateSlots": "Duplicate Rows",
+      "windowMismatch": "Window Mismatches",
+      "boundaryPartial": "Partial Boundary Slots",
+      "faultyMeters": "Faulty Meters (in Total)",
+      "tableTitle": "Per-Meter Slot Completeness & Lifecycle",
+      "mismatchesTitle": "Billing & Telemetry Period Mismatches",
+      "meter": "Meter",
+      "expected": "Expected",
+      "observedValid": "Valid Observed",
+      "inTotal": "Total?",
+      "inActive": "Active?",
+      "warnings": "Warnings",
+      "billingPeriod": "Billing Period",
+      "telemetrySpan": "Telemetry Span",
+      "missingDays": "Missing Days",
+      "noMismatch": "No billing/telemetry period coverage gaps detected."
+    },
+    "recompute": {
+      "button": "Recompute Balances",
+      "title": "Recompute Zone Water Balances",
+      "description": "Runs inside a single PostgreSQL transaction with ordered advisory locks and tamper-evident audit logging. Conflicts fail fast without overwriting different origins.",
+      "periodStart": "Period start",
+      "periodEnd": "Period end",
+      "underRegPct": "Meter under-registration (%)",
+      "unauthorisedKl": "Estimated unauthorised use (kL)",
+      "dataErrorKl": "Data handling error (kL)",
+      "submit": "Run Recomputation",
+      "running": "Recomputing…",
+      "cancel": "Cancel",
+      "close": "Close",
+      "resultsTitle": "Recomputation Outcomes"
+    }
+  },
+  "leakageIntelligence": {
+    "title": "Leakage Intelligence",
+    "subtitle": "Explainable prioritisation, competing cause hypotheses, engineer triage, field confirmation verification, and post-confirmation conflict review.",
+    "tabs": {
+      "overview": "Overview",
+      "queue": "Investigation Queue"
+    },
+    "actions": {
+      "refresh": "Refresh",
+      "ingestSignals": "Ingest Signals",
+      "recomputePriority": "Recompute Priority",
+      "reconcileConflicts": "Scan Conflicts",
+      "openDossier": "Inspect Case",
+      "triage": "Update Status",
+      "escalate": "Escalate to Inspection",
+      "saveAssessments": "Save Weights",
+      "reaffirm": "Reaffirm Confirmation",
+      "overturn": "Overturn Confirmation",
+      "close": "Close",
+      "cancel": "Cancel",
+      "resetFilters": "Reset filters"
+    },
+    "banners": {
+      "synthetic": "Includes SYNTHETIC_DEMO records generated for development and validation. Values shown are not verified field measurements.",
+      "modelEstimate": "Estimated excess volumes are MODEL_ESTIMATE values and are never summed with Stage 7 DERIVED_BALANCE residual real loss. Unconfirmed signals are suspected anomalies only.",
+      "readOnly": "Read-only oversight view. Only authorised engineers may triage cases, edit weights, escalate inspections, or resolve field conflicts.",
+      "conflictActive": "Post-confirmation contradicting field observation(s) detected. CONFIRMED_LEAK is never auto-reversed; resolve explicitly via Reaffirm or Overturn before marking resolved.",
+      "priorInspectionMustClose": "Stage 10 owns inspection lifecycle. Close or cancel the active linked inspection before re-opening or escalating again."
+    },
+    "dbUnavailable": {
+      "title": "Live database required",
+      "body": "PostgreSQL is not configured in this environment. Leakage Intelligence refuses to render fabricated fallback cases."
+    },
+    "errors": {
+      "loadTitle": "Unable to load Leakage Intelligence",
+      "loadBody": "Check your access scope or retry the request."
+    },
+    "kpi": {
+      "totalCases": "Total Cases",
+      "unconfirmed": "Suspected / Unconfirmed",
+      "confirmedLeaks": "Confirmed Leaks",
+      "escalated": "Escalated to Field",
+      "unresolvedConflicts": "Unresolved Conflicts",
+      "estimatedExcessKl": "Est. Excess Volume (MODEL_ESTIMATE)",
+      "stage7ResidualKl": "Stage 7 Residual Loss (DERIVED_BALANCE)"
+    },
+    "filters": {
+      "zone": "Zone",
+      "allZones": "All authorised zones",
+      "status": "Status",
+      "allStatuses": "All statuses",
+      "priorityBand": "Priority band",
+      "allPriorities": "All priority bands",
+      "origin": "Data origin",
+      "allOrigins": "All origins",
+      "search": "Search zone, meter, or work order",
+      "confirmedOnly": "Confirmed leaks only",
+      "hasConflictOnly": "Unresolved conflicts only",
+      "sortBy": "Sort by"
+    },
+    "table": {
+      "priority": "Priority",
+      "confidence": "Confidence",
+      "anomaly": "Anomaly",
+      "zone": "Zone / Asset",
+      "status": "Status",
+      "topCause": "Top Hypothesis",
+      "excessKl": "Est. Excess (kL)",
+      "inspection": "Inspection",
+      "action": "Action",
+      "noData": "No leakage cases match the current filters and access scope."
+    },
+    "dossier": {
+      "title": "Leakage Case Dossier",
+      "priorityBreakdown": "LI-PRIORITY-1.0.0 Factor Breakdown",
+      "uncertaintyPenalties": "Uncertainty Penalties & Caps",
+      "balanceContext": "Stage 7 Canonical Balance Context",
+      "assetContext": "Asset & Meter Context",
+      "assessmentsTitle": "Competing Cause Weights (Heuristic, Not Probabilities)",
+      "assessmentsLocked": "Locked after field verification.",
+      "inspectionsTitle": "Linked Stage 10 Inspections (Read-Only)",
+      "noInspections": "No field inspection linked yet.",
+      "observationsTitle": "Field Observations (Server-Received Order)",
+      "clockSkewNotice": "Device clock skew detected; ordered strictly by server receipt timestamp.",
+      "conflictsTitle": "Post-Confirmation Conflict Review",
+      "noConflicts": "No post-confirmation contradicting observations.",
+      "auditTimeline": "Immutable Audit Timeline",
+      "weightSum": "Total Weight",
+      "weightMethod": "Method",
+      "triageDialogTitle": "Update Case Status",
+      "triageNoteLabel": "Rationale note",
+      "confirmedObsLabel": "Confirming field observation (PHYSICAL_LEAKAGE)",
+      "escalateDialogTitle": "Escalate to Field Inspection",
+      "escalateDialogDesc": "Creates a minimal OPEN work order for Stage 10 Maintenance. Stage 8 does not assign field officers.",
+      "workOrderTitle": "Work order title",
+      "workOrderDesc": "Notes / instructions",
+      "rationaleLabel": "Audit rationale (minimum 10 characters)"
+    },
+    "common": {
+      "loadingDossier": "Loading dossier…",
+      "zoneLevel": "Zone-level",
+      "prev": "Previous",
+      "next": "Next",
+      "page": "Page",
+      "conflictCount": "conflict(s)",
+      "unresolvedCount": "unresolved",
+      "clear": "Clear",
+      "unresolved": "Unresolved",
+      "resolved": "Resolved",
+      "system": "System",
+      "resolution": "Resolution",
+      "severity": "Severity",
+      "detected": "Detected",
+      "selectObservation": "Select field observation…",
+      "inspectPrefix": "Inspect",
+      "noAuditEntries": "No audit entries recorded yet.",
+      "topPriorityQueueTitle": "Top Priority Cases"
+    },
+    "messages": {
+      "ingestSuccess": "Ingested {inserted} new signal(s), skipped {skipped} duplicate(s), excluded {excluded} flow-decrease rule signal(s).",
+      "ingestFailed": "Signal ingestion failed.",
+      "recomputeSuccess": "Recomputed {count} case(s) with {version} (skipped {skipped}).",
+      "recomputeFailed": "Priority recomputation failed.",
+      "reconcileSuccess": "Scanned {scanned} confirmed case(s); {contested} contested, {logged} new conflict event(s) logged.",
+      "reconcileFailed": "Conflict scan failed.",
+      "saveWeightsFailed": "Unable to save cause weights.",
+      "weightSumError": "Weights must total 100% (±0.01%). Current total: {total}%.",
+      "selectConflictError": "Select at least one unresolved conflict observation.",
+      "rationaleMinError": "Rationale must be at least 10 characters.",
+      "resolveConflictFailed": "Unable to resolve conflict.",
+      "workOrderTitleMinError": "Work order title must be at least 3 characters.",
+      "escalateFailed": "Unable to escalate case.",
+      "updateStatusFailed": "Unable to update case status."
+    },
+    "priority": {
+      "label": "Priority",
+      "confidenceLabel": "Confidence",
+      "anomaly": "Anomaly Strength",
+      "loss": "Loss Magnitude",
+      "balance": "Balance Context",
+      "asset": "Asset Risk",
+      "persistence": "Persistence",
+      "subtotal": "Subtotal"
+    },
+    "fields": {
+      "status": "Status",
+      "basis": "Basis",
+      "siv": "System Input Volume",
+      "residualRealLoss": "Residual Real Loss",
+      "completeness": "Data Completeness",
+      "pipe": "Pipe Segment",
+      "installed": "Installed",
+      "condition": "Condition",
+      "meter": "Meter",
+      "meterStatus": "Meter Status",
+      "lastCalibrated": "Last Calibrated",
+      "weightAriaLabel": "{cause} weight percentage",
+      "evidenceAriaLabel": "{cause} evidence summary"
+    },
+    "severityBands": {
+      "CRITICAL": "Critical",
+      "HIGH": "High",
+      "MEDIUM": "Medium",
+      "LOW": "Low"
+    },
+    "anomalyStatuses": {
+      "NEW": "New",
+      "UNDER_REVIEW": "Under Review",
+      "ESCALATED_TO_INSPECTION": "Escalated to Inspection",
+      "CONFIRMED_LEAK": "Confirmed Leak",
+      "METER_FAULT_SUSPECTED": "Meter Fault Suspected",
+      "AUTHORIZED_UNMETERED": "Authorised Unmetered",
+      "FALSE_POSITIVE": "False Positive",
+      "RESOLVED": "Resolved"
+    },
+    "anomalyTypes": {
+      "NIGHT_FLOW_SPIKE": "Night Flow Spike",
+      "MASS_BALANCE_GAP": "Mass Balance Gap",
+      "PRESSURE_DROP": "Pressure Drop",
+      "METER_DRIFT_SUSPECTED": "Meter Drift Suspected",
+      "STEP_INCREASE": "Step Increase",
+      "DEMAND_PATTERN_SHIFT": "Demand Pattern Shift"
+    },
+    "causeCategories": {
+      "PHYSICAL_LEAKAGE": "Physical Leakage",
+      "METER_INACCURACY": "Meter Inaccuracy",
+      "UNBILLED_AUTHORIZED": "Unbilled Authorised",
+      "UNAUTHORIZED_USE": "Unauthorised Use",
+      "BILLING_LAG": "Billing Lag",
+      "DATA_ERROR": "Data Error",
+      "UNCLASSIFIED": "Unclassified"
+    },
+    "weightMethods": {
+      "HEURISTIC_RULE_V1": "Heuristic Rule v1",
+      "ENGINEER_OVERRIDE": "Engineer Override"
+    },
+    "calculationBases": {
+      "MEASURED": "Measured",
+      "DERIVED_BALANCE": "Derived Balance",
+      "MODEL_ESTIMATE": "Model Estimate",
+      "INTERPOLATED": "Interpolated"
+    },
+    "balanceStatuses": {
+      "RESIDUAL_EXCEEDS_UNCERTAINTY": "Residual exceeds uncertainty",
+      "WITHIN_UNCERTAINTY_BAND": "Within uncertainty band",
+      "OVER_ACCOUNTED_SUSPECT": "Over-accounted (suspect)",
+      "INCOMPLETE_METER_DATA": "Incomplete meter data",
+      "INVALID_SIV": "Invalid system input volume",
+      "MISSING": "No balance snapshot"
+    },
+    "meterStatuses": {
+      "ACTIVE": "Active",
+      "CALIBRATION_DUE": "Calibration Due",
+      "FAULTY": "Faulty",
+      "DECOMMISSIONED": "Decommissioned"
+    },
+    "caps": {
+      "SCHEDULE_CONTEXT_MISSING_CAP_44": "Priority capped at 44 (supply schedule missing)",
+      "HARD_CAP_45_SCHEDULE_MISSING": "Confidence capped at 45 (supply schedule missing)",
+      "HARD_CAP_45_METER_FAULTY": "Confidence capped at 45 (meter faulty)",
+      "HARD_CAP_49_LOW_COMPLETENESS": "Confidence capped at 49 (completeness below 70%)"
+    },
+    "resolutionActions": {
+      "REAFFIRMED": "Reaffirmed",
+      "OVERTURNED": "Overturned"
+    },
+    "inspectionStatuses": {
+      "OPEN": "Open",
+      "ASSIGNED": "Assigned",
+      "IN_PROGRESS": "In Progress",
+      "CONFIRMED_LEAK": "Confirmed Leak",
+      "REPAIR_ASSIGNED": "Repair Assigned",
+      "REPAIR_IN_PROGRESS": "Repair In Progress",
+      "REPAIR_COMPLETED": "Repair Completed",
+      "PENDING_VERIFICATION": "Pending Verification",
+      "VERIFIED": "Verified",
+      "VERIFICATION_REJECTED": "Verification Rejected",
+      "METER_FAULT_REFERRED": "Meter Fault Referred",
+      "AUTHORIZED_UNMETERED": "Authorised Unmetered",
+      "FALSE_POSITIVE": "False Positive",
+      "CLOSED": "Closed",
+      "CANCELLED": "Cancelled"
+    },
+    "auditActions": {
+      "LEAKAGE_SIGNALS_INGESTED": "Signals Ingested",
+      "LEAKAGE_CASE_TRIAGED": "Case Triaged",
+      "LEAKAGE_ASSESSMENTS_UPDATED": "Cause Weights Updated",
+      "LEAKAGE_ESCALATED_TO_INSPECTION": "Escalated to Inspection",
+      "INSPECTION_CREATED_FROM_ANOMALY": "Inspection Work Order Created",
+      "LEAKAGE_CONFIRMED_FROM_FIELD": "Leak Confirmed from Field",
+      "LEAKAGE_CONFIRMATION_CONTESTED": "Confirmation Contested",
+      "LEAKAGE_CONFIRMATION_REAFFIRMED": "Confirmation Reaffirmed",
+      "LEAKAGE_CONFIRMATION_OVERTURNED": "Confirmation Overturned",
+      "LEAKAGE_PRIORITY_RECOMPUTED": "Priority Recomputed",
+      "LEAKAGE_ACCESS_DENIED": "Access Denied",
+      "LEAKAGE_TRANSITION_REJECTED": "Transition Rejected"
+    }
+  },
+  "geographicIntelligence": {
+    "title": "Geographic Intelligence",
+    "subtitle": "Spatial network command map for Tamil Nadu water infrastructure, Stage 7 water balance overlays, Stage 8 leakage hotspots, and GIS geometry data quality. Read-only operational view — no field repair or maintenance actions.",
+    "tabs": {
+      "map": "Command Map",
+      "dataQuality": "Data Quality",
+      "unmapped": "Unmapped Records"
+    },
+    "actions": {
+      "refresh": "Refresh",
+      "zoomToScope": "Zoom to Scope",
+      "resetFilters": "Reset Filters",
+      "inspect": "Inspect Details",
+      "close": "Close",
+      "clearSelection": "Clear Selection"
+    },
+    "banners": {
+      "readOnly": "Read-only GIS workspace. Field inspection execution, crew assignment, and repair scheduling are managed in Stage 10 Maintenance Management.",
+      "synthetic": "Displayed records include synthetic demonstration data (SYNTHETIC_DEMO). Values are illustrative only.",
+      "schematic": "Some zone boundaries and pipeline geometries are schematic placeholders and not surveyed cadastral GIS polygons.",
+      "tileError": "Map tiles could not be loaded from OpenStreetMap. Vector infrastructure and hotspot layers remain interactive.",
+      "bboxActive": "Spatial viewport filter active"
+    },
+    "spatialEngine": {
+      "label": "Spatial Engine",
+      "POSTGIS": "PostGIS (SRID 4326)",
+      "FALLBACK_GEOJSON": "Fallback GeoJSON (No PostGIS)"
+    },
+    "kpis": {
+      "districts": "Districts",
+      "zones": "Distribution Zones",
+      "pipelines": "Pipeline Segments",
+      "assets": "Infrastructure Assets",
+      "meters": "Flow Meters",
+      "hotspots": "Leakage Hotspots",
+      "unmapped": "Unmapped Records",
+      "qualityIssues": "Quality Issues"
+    },
+    "layers": {
+      "title": "Map Layers",
+      "districts": "District Boundaries / Centers",
+      "zones": "Distribution Zones",
+      "pipelines": "Pipeline Segments",
+      "assets": "Infrastructure Assets",
+      "meters": "Flow Meters",
+      "hotspots": "Stage 8 Leakage Hotspots",
+      "waterOverlay": "Stage 7 Water Overlay"
+    },
+    "legend": {
+      "title": "Map Legend",
+      "confirmedLeak": "Confirmed Leak (Field Verified)",
+      "suspectedLeak": "Suspected / Under Review",
+      "contestedConflict": "Unresolved Post-Confirmation Conflict",
+      "derivedBalance": "Derived Balance (Stage 7)",
+      "modelEstimate": "Model Estimate (Residual Loss)",
+      "schematicBoundary": "Schematic Boundary (Dashed)",
+      "zoneCentroidAnchor": "Zone Centroid Anchor (Coarse)"
+    },
+    "overlayMetrics": {
+      "label": "Water Overlay Metric",
+      "NRW_PCT": "Non-Revenue Water (%)",
+      "RESIDUAL_REAL_LOSS_KL": "Residual Real Loss (kL)",
+      "SIV_MLD": "System Input Volume (MLD)",
+      "TARGET_ATTAINMENT_PCT": "Target Supply Attainment (%)",
+      "COMPLETENESS_PCT": "Data Completeness (%)"
+    },
+    "filters": {
+      "title": "Spatial Filters",
+      "district": "District",
+      "allDistricts": "All Authorised Districts",
+      "zone": "Distribution Zone",
+      "allZones": "All Authorised Zones",
+      "dataOrigin": "Data Origin",
+      "allOrigins": "All Origins",
+      "priorityBand": "Hotspot Priority",
+      "allPriorities": "All Priorities",
+      "hotspotStatus": "Hotspot Status",
+      "allStatuses": "All Statuses",
+      "pipeMaterial": "Pipe Material",
+      "allMaterials": "All Materials",
+      "assetType": "Asset Type",
+      "allAssetTypes": "All Asset Types",
+      "meterStatus": "Meter Status",
+      "allMeterStatuses": "All Meter Statuses",
+      "startDate": "Overlay Start Date",
+      "endDate": "Overlay End Date",
+      "confirmedOnly": "Confirmed leaks only",
+      "conflictsOnly": "Unresolved conflicts only"
+    },
+    "assetTypes": {
+      "OVERHEAD_TANK": "Overhead Tank",
+      "UNDERGROUND_SUMP": "Underground Sump",
+      "PUMPING_STATION": "Pumping Station",
+      "CONTROL_VALVE": "Control Valve",
+      "AIR_VALVE": "Air Valve",
+      "TREATMENT_PLANT": "Treatment Plant",
+      "BOOSTER_STATION": "Booster Station"
+    },
+    "pipeMaterials": {
+      "DI": "Ductile Iron (DI)",
+      "CI": "Cast Iron (CI)",
+      "HDPE": "HDPE",
+      "PVC": "PVC",
+      "AC": "Asbestos Cement (AC)",
+      "MS": "Mild Steel (MS)",
+      "PSC": "Prestressed Concrete (PSC)"
+    },
+    "meterTypes": {
+      "BULK_INLET": "Bulk Inlet",
+      "BULK_OUTLET": "Bulk Outlet",
+      "DMA_INLET": "DMA Inlet",
+      "DMA_OUTLET": "DMA Outlet",
+      "CONSUMER_MASTER": "Consumer Master",
+      "PRESSURE_SENSOR": "Pressure Sensor"
+    },
+    "meterStatuses": {
+      "ACTIVE": "Active",
+      "CALIBRATION_DUE": "Calibration Due",
+      "FAULTY": "Faulty",
+      "DECOMMISSIONED": "Decommissioned"
+    },
+    "locationPrecisions": {
+      "PIPELINE_SEGMENT": "Pipeline Segment Anchor",
+      "FLOW_METER": "Flow Meter Anchor",
+      "ZONE_CENTROID": "Zone Centroid Fallback"
+    },
+    "severityBands": {
+      "CRITICAL": "Critical",
+      "HIGH": "High",
+      "MEDIUM": "Medium",
+      "LOW": "Low"
+    },
+    "anomalyStatuses": {
+      "NEW": "New",
+      "UNDER_REVIEW": "Under Review",
+      "ESCALATED_TO_INSPECTION": "Escalated to Inspection",
+      "CONFIRMED_LEAK": "Confirmed Leak",
+      "METER_FAULT_SUSPECTED": "Meter Fault Suspected",
+      "AUTHORIZED_UNMETERED": "Authorised Unmetered",
+      "FALSE_POSITIVE": "False Positive",
+      "RESOLVED": "Resolved"
+    },
+    "anomalyTypes": {
+      "NIGHT_FLOW_SPIKE": "Night Flow Spike",
+      "MASS_BALANCE_GAP": "Mass Balance Gap",
+      "PRESSURE_DROP": "Pressure Drop",
+      "METER_DRIFT_SUSPECTED": "Meter Drift Suspected",
+      "STEP_INCREASE": "Step Increase",
+      "DEMAND_PATTERN_SHIFT": "Demand Pattern Shift"
+    },
+    "causeCategories": {
+      "PHYSICAL_LEAKAGE": "Physical Leakage",
+      "METER_INACCURACY": "Meter Inaccuracy",
+      "UNBILLED_AUTHORIZED": "Unbilled Authorised",
+      "UNAUTHORIZED_USE": "Unauthorised Use",
+      "BILLING_LAG": "Billing Lag",
+      "DATA_ERROR": "Data Error",
+      "UNCLASSIFIED": "Unclassified"
+    },
+    "calculationBases": {
+      "MEASURED": "Measured",
+      "DERIVED_BALANCE": "Derived Balance",
+      "MODEL_ESTIMATE": "Model Estimate",
+      "INTERPOLATED": "Interpolated"
+    },
+    "entityTypes": {
+      "DISTRICT": "District",
+      "ZONE": "Zone",
+      "PIPELINE": "Pipeline",
+      "ASSET": "Asset",
+      "METER": "Meter",
+      "LEAKAGE_HOTSPOT": "Leakage Hotspot"
+    },
+    "qualitySeverities": {
+      "ERROR": "Error",
+      "WARNING": "Warning",
+      "INFO": "Info"
+    },
+    "qualityCodes": {
+      "MISSING_DISTRICT_BOUNDARY": "Missing district boundary",
+      "MISSING_ZONE_BOUNDARY": "Missing zone boundary",
+      "MISSING_PIPELINE_GEOMETRY": "Missing pipeline geometry",
+      "INVALID_GEOJSON": "Invalid GeoJSON",
+      "WRONG_GEOMETRY_TYPE": "Unexpected geometry type",
+      "UNCLOSED_RING": "Unclosed polygon ring",
+      "INSUFFICIENT_COORDINATES": "Insufficient coordinates",
+      "UNSUPPORTED_CRS": "Unsupported legacy CRS property",
+      "OUT_OF_WGS84_RANGE": "Outside WGS84 range",
+      "OUT_OF_TN_BOUNDS": "Outside Tamil Nadu bounds",
+      "POSTGIS_GEOM_NULL": "PostGIS geom column is NULL",
+      "UNMAPPED_HOTSPOT": "Unmapped leakage hotspot",
+      "ZONE_CENTROID_FALLBACK": "Anchored to zone centroid fallback"
+    },
+    "drawer": {
+      "titleDistrict": "District Details",
+      "titleZone": "Distribution Zone Details",
+      "titlePipeline": "Pipeline Segment Details",
+      "titleAsset": "Infrastructure Asset Details",
+      "titleMeter": "Flow Meter Details",
+      "titleHotspot": "Leakage Hotspot Details",
+      "readOnlyNote": "Read-only spatial record. Field inspection execution and repairs are managed in Stage 10 Maintenance Management.",
+      "code": "Code",
+      "district": "District",
+      "zone": "Zone",
+      "dataOrigin": "Data Origin",
+      "calculationBasis": "Calculation Basis",
+      "geometrySource": "Geometry Source",
+      "boundarySource": "Boundary Status",
+      "schematicTag": "Schematic Placeholder",
+      "surveyedTag": "Validated Geometry",
+      "centerPointTag": "Center Point Only (No Boundary)",
+      "postgisColumn": "PostGIS Geometry",
+      "populated": "Populated",
+      "notPopulated": "Not Populated",
+      "population": "Estimated Population",
+      "utility": "Primary Utility",
+      "areaSqkm": "Area (sq.km)",
+      "connections": "Estimated Connections",
+      "meteredConnections": "Metered Connections",
+      "targetSupply": "Target Supply (MLD)",
+      "material": "Material",
+      "diameter": "Diameter (mm)",
+      "length": "Length (m)",
+      "installedYear": "Installed Year",
+      "pressure": "Nominal Pressure (bar)",
+      "conditionScore": "Condition Score",
+      "assetType": "Asset Type",
+      "capacity": "Capacity (kL)",
+      "commissionedYear": "Commissioned Year",
+      "operationalStatus": "Operational Status",
+      "meterType": "Meter Type",
+      "meterStatus": "Meter Status",
+      "uncertainty": "Uncertainty (%)",
+      "lastCalibrated": "Last Calibrated",
+      "coordinates": "Coordinates (lat, lng)",
+      "anchorPrecision": "Anchor Precision",
+      "priorityScore": "Priority Score",
+      "confidenceScore": "Confidence Score",
+      "estimatedExcess": "Estimated Excess Loss (kL)",
+      "topCause": "Top Assessed Cause",
+      "detectedAt": "Detected At",
+      "conflictStatus": "Conflict Status",
+      "conflictsOpen": "unresolved conflict(s)",
+      "noConflicts": "None",
+      "linkedInspection": "Linked Inspection (Read-Only)",
+      "none": "None"
+    },
+    "dataQuality": {
+      "title": "Geographic Data Quality",
+      "subtitle": "Validation summary of RFC 7946 GeoJSON geometry, Tamil Nadu WGS84 bounds, PostGIS geometry backfill status, and hotspot anchor precision.",
+      "totalChecked": "Checked",
+      "valid": "Valid",
+      "warnings": "Warnings",
+      "invalid": "Invalid",
+      "missingDistricts": "Missing District Bounds",
+      "missingZones": "Missing Zone Bounds",
+      "missingPostgis": "Missing PostGIS Geom",
+      "centroidFallbacks": "Centroid Fallbacks",
+      "colSeverity": "Severity",
+      "colEntity": "Entity",
+      "colCode": "Code",
+      "colIssue": "Issue",
+      "colDetail": "Detail",
+      "colOrigin": "Origin",
+      "empty": "No geographic data quality issues detected for the current scope."
+    },
+    "unmapped": {
+      "title": "Unmapped Records",
+      "subtitle": "Records lacking valid map geometry are listed explicitly here rather than fabricated or plotted at (0, 0).",
+      "colEntity": "Entity Type",
+      "colCode": "Code",
+      "colName": "Name",
+      "colReason": "Reason",
+      "colDetail": "Detail",
+      "colOrigin": "Origin",
+      "empty": "All records in the current scope have valid spatial geometry or anchor coordinates."
+    },
+    "empty": {
+      "title": "No spatial records in current scope",
+      "body": "Adjust your jurisdiction or map filters to display infrastructure and hotspot records."
+    },
+    "dbUnavailable": {
+      "title": "Database not configured",
+      "body": "Geographic Intelligence requires a configured PostgreSQL connection to load districts, zones, infrastructure networks, overlays, and hotspots."
+    },
+    "errors": {
+      "loadTitle": "Unable to load geographic intelligence",
+      "loadBody": "An unexpected error occurred while fetching spatial layers. Please retry."
+    }
+  }
+}

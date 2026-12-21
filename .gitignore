@@ -1,0 +1,45 @@
+node_modules/
+dist/
+server.js
+.env
+.env.local
+.env.*.local
+.local-data/
+coverage/
+playwright-report/
+test-results/
+*.log
+.DS_Store
+Thumbs.db
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Firebase and service-account credentials
+*service-account*.json
+*firebase-adminsdk*.json
+*.pem
+*.key
+
+# Local AI Studio artifacts
+.aistudio/
+
+# Dependencies and build output
+node_modules/
+dist/
+build/
+
+# Local databases and uploads
+.local-data/
+
+# Test output
+coverage/
+playwright-report/
+test-results/
+
+# Logs and operating-system files
+*.log
+.DS_Store
+Thumbs.db
