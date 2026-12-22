@@ -40,11 +40,13 @@ export function CitizenHomeView({
 }: CitizenHomeViewProps) {
   const pt = t.portal;
 
-  const chartData = districts.map((d) => ({
-    name: locale === 'ta' ? d.nameTa : d.nameEn,
-    supply: d.dailySupplyMld,
-    target: d.targetSupplyMld,
-  }));
+  const chartData = districts
+    .filter((d) => d.dailySupplyMld !== null && d.targetSupplyMld !== null)
+    .map((d) => ({
+      name: locale === 'ta' ? d.nameTa : d.nameEn,
+      supply: d.dailySupplyMld as number,
+      target: d.targetSupplyMld as number,
+    }));
 
   const services: Array<{
     id: CitizenPortalTab;
@@ -112,6 +114,9 @@ export function CitizenHomeView({
             <Button variant="outline" size="lg" onClick={() => onNavigate('track')}>
               {pt.home.secondaryCta}
             </Button>
+            <Button variant="ghost" size="lg" onClick={() => onNavigate('explorer_3d')}>
+              {pt.home.openExplorerCta}
+            </Button>
           </div>
         </div>
 
@@ -125,6 +130,10 @@ export function CitizenHomeView({
           <div className="mt-4 h-52 w-full">
             {loading ? (
               <Skeleton className="h-full w-full" />
+            ) : chartData.length === 0 ? (
+              <div className="flex h-full items-center justify-center rounded-sm border border-dashed border-border-default bg-surface-subtle px-4 text-center text-xs text-ink-muted">
+                {pt.unavailableData.noSupplyData}
+              </div>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={chartData} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
@@ -197,19 +206,23 @@ export function CitizenHomeView({
             {loading || !overview ? '—' : overview.totalDistricts}
           </p>
           <p className="mt-1 text-xs text-ink-muted tabular-nums">
-            {overview ? `${overview.totalZones} ${pt.home.kpiActiveZones}` : '—'}
+            {overview && overview.totalZones !== null
+              ? `${overview.totalZones} ${pt.home.kpiActiveZones}`
+              : pt.unavailableData.value}
           </p>
         </div>
 
         <div className="rounded-md border border-border-subtle bg-surface-card p-5">
           <p className="text-xs text-ink-muted">{pt.home.kpiSupply}</p>
           <p className="mt-2 font-mono text-2xl font-semibold text-civic-navy tabular-nums">
-            {loading || !overview
+            {loading || !overview || overview.totalSupplyMld === null
               ? '—'
               : `${new Intl.NumberFormat('en-IN').format(overview.totalSupplyMld)} MLD`}
           </p>
           <p className="mt-1 text-xs text-ink-muted tabular-nums">
-            {overview ? `${overview.averageAttainmentPct}% ${pt.home.kpiTargetNote}` : '—'}
+            {overview && overview.averageAttainmentPct !== null
+              ? `${overview.averageAttainmentPct}% ${pt.home.kpiTargetNote}`
+              : pt.unavailableData.value}
           </p>
         </div>
 
@@ -218,7 +231,11 @@ export function CitizenHomeView({
           <p className="mt-2 font-mono text-2xl font-semibold text-civic-navy tabular-nums">
             {loading || !overview ? '—' : overview.activeAnnouncements}
           </p>
-          <p className="mt-1 text-xs text-ink-muted">SYNTHETIC_DEMO</p>
+          <p className="mt-1 text-xs text-ink-muted">
+            {overview?.persistenceMode === 'IN_MEMORY_DEMO'
+              ? 'SYNTHETIC_DEMO'
+              : pt.unavailableData.sourceLabel}
+          </p>
         </div>
 
         <div className="rounded-md border border-border-subtle bg-surface-card p-5">
@@ -292,6 +309,8 @@ export function CitizenHomeView({
               <div className="p-5">
                 <Skeleton className="h-24 w-full" />
               </div>
+            ) : announcements.length === 0 ? (
+              <div className="p-5 text-xs text-ink-muted">{pt.unavailableData.noAnnouncements}</div>
             ) : (
               announcements.slice(0, 3).map((ann) => {
                 const title = locale === 'ta' ? ann.titleTa : ann.titleEn;

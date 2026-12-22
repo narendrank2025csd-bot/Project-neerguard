@@ -33,6 +33,13 @@ describe('Database schema & migration parity', () => {
       path.resolve(process.cwd(), 'server/db/migrations/0009_data_imports_schema.sql'),
       'utf8',
     );
+    const migration0011 = fs.readFileSync(
+      path.resolve(
+        process.cwd(),
+        'server/db/migrations/0011_tn_admin_directory_and_complaint_locations.sql',
+      ),
+      'utf8',
+    );
     const baseTables = [...migration0000.matchAll(/^CREATE TABLE ([a-z_]+) \(/gm)].map(
       (match) => match[1],
     );
@@ -47,6 +54,9 @@ describe('Database schema & migration parity', () => {
     ].map((match) => match[1]);
     const stage14Tables = [
       ...migration0009.matchAll(/^CREATE TABLE IF NOT EXISTS ([a-z_]+) \(/gm),
+    ].map((match) => match[1]);
+    const stage15bTables = [
+      ...migration0011.matchAll(/^CREATE TABLE IF NOT EXISTS ([a-z_]+) \(/gm),
     ].map((match) => match[1]);
 
     expect(baseTables.length).toBe(29);
@@ -72,8 +82,22 @@ describe('Database schema & migration parity', () => {
       'data_import_rows',
       'data_import_audit_events',
     ]);
+    expect(stage15bTables).toEqual([
+      'tn_admin_districts',
+      'tn_admin_subdivisions',
+      'tn_local_bodies',
+      'tn_admin_wards',
+      'tn_admin_localities',
+    ]);
     expect(
-      [...baseTables, ...stage7Tables, ...stage12Tables, ...stage13Tables, ...stage14Tables].sort(),
+      [
+        ...baseTables,
+        ...stage7Tables,
+        ...stage12Tables,
+        ...stage13Tables,
+        ...stage14Tables,
+        ...stage15bTables,
+      ].sort(),
     ).toEqual(drizzleTableNames);
   });
 

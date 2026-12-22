@@ -37,7 +37,7 @@ export function DataImportWizardModal({
   const dt = t.dataImports;
   const [category, setCategory] = useState<DataImportDatasetCategory>('INFRASTRUCTURE_ASSETS');
   const [sourceClassification, setSourceClassification] =
-    useState<InfrastructureDataSource>('VERIFIED_IMPORT');
+    useState<InfrastructureDataSource>('IMPORTED_UNVERIFIED');
   const [districtCode, setDistrictCode] = useState('');
   const [filename, setFilename] = useState('neerguard_import.csv');
   const [csvContent, setCsvContent] = useState('');

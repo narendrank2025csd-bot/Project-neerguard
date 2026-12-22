@@ -1,15 +1,22 @@
-import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Check, CheckCircle2, Copy, Paperclip, X } from 'lucide-react';
+import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { AlertTriangle, Check, CheckCircle2, Copy, Paperclip, X } from 'lucide-react';
 import {
   ALLOWED_ATTACHMENT_MIME_TYPES,
   COMPLAINT_CATEGORIES,
   MAX_ATTACHMENT_SIZE_BYTES,
   type CitizenComplaintDto,
+  type CitizenPortalPersistenceMode,
   type ComplaintCategory,
   type CreateCitizenComplaintInput,
   type PublicDistrictWaterDto,
 } from '../../../shared/citizen-portal.ts';
 import type { SupportedLocale } from '../../../shared/enums.ts';
+import {
+  TN_ADMIN_DISTRICTS,
+  getAllAdminDistricts,
+  getLocalBodiesByDistrict,
+  type UrbanRuralClassification,
+} from '../../../shared/tn-admin-directory.ts';
 import { Button } from '../../components/ui/Button.tsx';
 import { Input } from '../../components/ui/Input.tsx';
 import { Select } from '../../components/ui/Select.tsx';
@@ -17,14 +24,18 @@ import type { Messages } from '../../i18n/index.ts';
 
 export interface ReportProblemViewProps {
   districts: readonly PublicDistrictWaterDto[];
+  persistenceMode?: CitizenPortalPersistenceMode;
   locale: SupportedLocale;
   t: Messages;
   onSubmit: (input: CreateCitizenComplaintInput) => Promise<CitizenComplaintDto>;
   onTrackReference: (reference: string) => void;
 }
 
+const NONE_LOCAL_BODY_VALUE = '__NONE__';
+
 export function ReportProblemView({
   districts,
+  persistenceMode,
   locale,
   t,
   onSubmit,
@@ -32,9 +43,24 @@ export function ReportProblemView({
 }: ReportProblemViewProps) {
   const pt = t.portal;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const isDbUnavailable = persistenceMode === 'UNCONFIGURED';
+
+  const initialDistrictCode = useMemo(() => {
+    const firstPublic = districts[0]?.code;
+    if (firstPublic && TN_ADMIN_DISTRICTS.some((d) => d.code === firstPublic)) {
+      return firstPublic;
+    }
+    return 'TN-CHE';
+  }, [districts]);
 
   const [category, setCategory] = useState<ComplaintCategory | ''>('WATER_LEAKAGE');
-  const [districtCode, setDistrictCode] = useState<string>(districts[0]?.code ?? 'TN-CHE');
+  const [districtSearch, setDistrictSearch] = useState('');
+  const [districtCode, setDistrictCode] = useState<string>(initialDistrictCode);
+  const [areaTypeFilter, setAreaTypeFilter] = useState<'ALL' | UrbanRuralClassification>('ALL');
+  const [localBodySearch, setLocalBodySearch] = useState('');
+  const [localBodyId, setLocalBodyId] = useState<string>(NONE_LOCAL_BODY_VALUE);
+  const [wardLabel, setWardLabel] = useState('');
+  const [manualLocality, setManualLocality] = useState('');
   const [location, setLocation] = useState('');
   const [description, setDescription] = useState('');
   const [attachment, setAttachment] = useState<{
@@ -48,6 +74,37 @@ export function ReportProblemView({
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState<CitizenComplaintDto | null>(null);
   const [copied, setCopied] = useState(false);
+
+  // Full 38 Tamil Nadu revenue districts with bilingual search (never hardcoded 4-district fallback)
+  const filteredDistricts = useMemo(() => {
+    const matches = getAllAdminDistricts(districtSearch);
+    const selected = TN_ADMIN_DISTRICTS.find((d) => d.code === districtCode);
+    if (selected && !matches.some((d) => d.code === selected.code)) {
+      return [selected, ...matches];
+    }
+    return matches;
+  }, [districtSearch, districtCode]);
+
+  const availableLocalBodies = useMemo(
+    () =>
+      getLocalBodiesByDistrict(districtCode, {
+        urbanRural: areaTypeFilter === 'ALL' ? undefined : areaTypeFilter,
+        search: localBodySearch,
+      }),
+    [districtCode, areaTypeFilter, localBodySearch],
+  );
+
+  const handleDistrictChange = (nextCode: string) => {
+    setDistrictCode(nextCode);
+    setLocalBodyId(NONE_LOCAL_BODY_VALUE);
+    setLocalBodySearch('');
+    setWardLabel('');
+  };
+
+  const handleAreaTypeChange = (nextType: 'ALL' | UrbanRuralClassification) => {
+    setAreaTypeFilter(nextType);
+    setLocalBodyId(NONE_LOCAL_BODY_VALUE);
+  };
 
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -88,6 +145,11 @@ export function ReportProblemView({
     event.preventDefault();
     setFormError(null);
 
+    if (isDbUnavailable) {
+      setFormError(pt.report.dbUnavailableBannerBody);
+      return;
+    }
+
     if (
       !category ||
       !districtCode ||
@@ -98,13 +160,29 @@ export function ReportProblemView({
       return;
     }
 
+    const selectedLocalBody =
+      localBodyId !== NONE_LOCAL_BODY_VALUE
+        ? availableLocalBodies.find((lb) => lb.id === localBodyId)
+        : undefined;
+
     setSubmitting(true);
     try {
-      const created = await onSubmit({
+      const payload: CreateCitizenComplaintInput = {
         category,
         districtCode,
         location: location.trim(),
         description: description.trim(),
+        ...(selectedLocalBody
+          ? {
+              localBodyId: selectedLocalBody.id,
+              localBodyType: selectedLocalBody.localBodyType,
+              urbanRural: selectedLocalBody.urbanRural,
+            }
+          : areaTypeFilter !== 'ALL'
+            ? { urbanRural: areaTypeFilter }
+            : {}),
+        ...(wardLabel.trim() ? { wardLabel: wardLabel.trim() } : {}),
+        ...(manualLocality.trim() ? { manualLocality: manualLocality.trim() } : {}),
         ...(attachment
           ? {
               attachmentName: attachment.name,
@@ -112,7 +190,8 @@ export function ReportProblemView({
               attachmentSizeBytes: attachment.sizeBytes,
             }
           : {}),
-      });
+      };
+      const created = await onSubmit(payload);
       setSubmitted(created);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : pt.report.validationError);
@@ -133,6 +212,9 @@ export function ReportProblemView({
 
   const resetForm = () => {
     setSubmitted(null);
+    setLocalBodyId(NONE_LOCAL_BODY_VALUE);
+    setWardLabel('');
+    setManualLocality('');
     setLocation('');
     setDescription('');
     clearAttachment();
@@ -183,7 +265,11 @@ export function ReportProblemView({
           <div>
             <dt className="text-ink-muted">{pt.track.labelDistrict}</dt>
             <dd className="mt-1 font-medium text-ink-primary">
-              {locale === 'ta' ? submitted.districtNameTa : submitted.districtNameEn} ·{' '}
+              {locale === 'ta' ? submitted.districtNameTa : submitted.districtNameEn}
+              {submitted.localBodyNameEn
+                ? ` · ${locale === 'ta' ? submitted.localBodyNameTa : submitted.localBodyNameEn}`
+                : ''}
+              {' · '}
               {submitted.location}
             </dd>
           </div>
@@ -220,6 +306,19 @@ export function ReportProblemView({
         <p className="text-sm leading-relaxed text-ink-secondary">{pt.report.subtitle}</p>
       </div>
 
+      {isDbUnavailable ? (
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-md border border-status-warning-border bg-status-warning-bg px-5 py-4 text-sm text-status-warning-fg"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <div className="space-y-1">
+            <p className="font-semibold">{pt.report.dbUnavailableBannerTitle}</p>
+            <p className="text-xs leading-relaxed">{pt.report.dbUnavailableBannerBody}</p>
+          </div>
+        </div>
+      ) : null}
+
       <form
         onSubmit={(e) => void handleSubmit(e)}
         className="space-y-6 rounded-md border border-border-subtle bg-surface-card p-6 sm:p-8"
@@ -231,30 +330,90 @@ export function ReportProblemView({
             value={category}
             onValueChange={(value) => setCategory(value as ComplaintCategory)}
             placeholder={pt.report.categoryPlaceholder}
+            disabled={isDbUnavailable}
             options={COMPLAINT_CATEGORIES.map((cat) => ({
               value: cat,
               label: pt.categories[cat],
             }))}
           />
 
-          <Select
-            label={pt.report.districtLabel}
-            value={districtCode}
-            onValueChange={setDistrictCode}
-            placeholder={pt.report.districtPlaceholder}
-            options={(districts.length > 0
-              ? districts
-              : [
-                  { code: 'TN-CHE', nameEn: 'Chennai', nameTa: 'சென்னை' },
-                  { code: 'TN-CBE', nameEn: 'Coimbatore', nameTa: 'கோயம்புத்தூர்' },
-                  { code: 'TN-MDU', nameEn: 'Madurai', nameTa: 'மதுரை' },
-                  { code: 'TN-TRY', nameEn: 'Tiruchirappalli', nameTa: 'திருச்சிராப்பள்ளி' },
-                ]
-            ).map((d) => ({
-              value: d.code,
-              label: locale === 'ta' ? d.nameTa : d.nameEn,
-            }))}
-          />
+          <div className="space-y-2">
+            <Input
+              label={pt.report.districtSearchPlaceholder}
+              value={districtSearch}
+              onChange={(e) => setDistrictSearch(e.target.value)}
+              placeholder={pt.report.districtSearchPlaceholder}
+              disabled={isDbUnavailable}
+            />
+            <Select
+              label={pt.report.districtLabel}
+              value={districtCode}
+              onValueChange={handleDistrictChange}
+              placeholder={pt.report.districtPlaceholder}
+              disabled={isDbUnavailable}
+              options={filteredDistricts.map((d) => ({
+                value: d.code,
+                label: `${locale === 'ta' ? d.nameTa : d.nameEn} (${d.code})`,
+              }))}
+            />
+          </div>
+        </div>
+
+        {/* Cascading Urban / Rural & Local Body Selection */}
+        <div className="space-y-4 rounded-sm border border-border-subtle bg-surface-subtle/60 p-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Select
+              label={pt.report.areaTypeLabel}
+              value={areaTypeFilter}
+              onValueChange={(v) => handleAreaTypeChange(v as 'ALL' | UrbanRuralClassification)}
+              disabled={isDbUnavailable}
+              options={[
+                { value: 'ALL', label: pt.report.areaTypeAll },
+                { value: 'URBAN', label: pt.report.areaTypeUrban },
+                { value: 'RURAL', label: pt.report.areaTypeRural },
+              ]}
+            />
+
+            <div className="space-y-2">
+              <Select
+                label={pt.report.localBodyLabel}
+                value={localBodyId}
+                onValueChange={setLocalBodyId}
+                placeholder={pt.report.localBodyPlaceholder}
+                disabled={isDbUnavailable}
+                options={[
+                  { value: NONE_LOCAL_BODY_VALUE, label: pt.report.localBodyNoneOption },
+                  ...availableLocalBodies.map((lb) => ({
+                    value: lb.id,
+                    label: `${locale === 'ta' ? lb.nameTa : lb.nameEn} — ${pt.report.localBodyTypeLabels[lb.localBodyType]}`,
+                  })),
+                ]}
+              />
+            </div>
+          </div>
+
+          <p className="text-xs leading-relaxed text-ink-muted">
+            {pt.report.localBodyCoverageNote}
+          </p>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Input
+              label={pt.report.manualLocalityLabel}
+              value={manualLocality}
+              onChange={(e) => setManualLocality(e.target.value)}
+              placeholder={pt.report.manualLocalityPlaceholder}
+              maxLength={160}
+              disabled={isDbUnavailable}
+            />
+            <Input
+              label={pt.report.wardLabel}
+              value={wardLabel}
+              onChange={(e) => setWardLabel(e.target.value)}
+              placeholder={pt.report.wardPlaceholder}
+              maxLength={60}
+              disabled={isDbUnavailable}
+            />
+          </div>
         </div>
 
         <Input
@@ -264,6 +423,7 @@ export function ReportProblemView({
           placeholder={pt.report.locationPlaceholder}
           required
           maxLength={200}
+          disabled={isDbUnavailable}
         />
 
         <div className="space-y-1.5">
@@ -281,7 +441,8 @@ export function ReportProblemView({
             rows={4}
             required
             maxLength={1500}
-            className="w-full rounded-sm border border-border-default bg-surface-card px-3 py-2 text-sm text-ink-primary placeholder:text-ink-disabled focus:border-water-teal focus:outline-none"
+            disabled={isDbUnavailable}
+            className="w-full rounded-sm border border-border-default bg-surface-card px-3 py-2 text-sm text-ink-primary placeholder:text-ink-disabled focus:border-water-teal focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-ink-disabled"
           />
         </div>
 
@@ -300,7 +461,8 @@ export function ReportProblemView({
             type="file"
             accept="image/jpeg,image/png,image/webp"
             onChange={handleFileChange}
-            className="block w-full text-xs text-ink-secondary file:mr-4 file:rounded-sm file:border file:border-border-default file:bg-surface-subtle file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-civic-navy hover:file:bg-surface-hover cursor-pointer"
+            disabled={isDbUnavailable}
+            className="block w-full text-xs text-ink-secondary file:mr-4 file:rounded-sm file:border file:border-border-default file:bg-surface-subtle file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-civic-navy hover:file:bg-surface-hover cursor-pointer disabled:cursor-not-allowed"
           />
           <p className="text-xs text-ink-muted">{pt.report.attachmentHint}</p>
           {attachmentError ? (
@@ -350,8 +512,18 @@ export function ReportProblemView({
           <p className="max-w-md text-xs leading-relaxed text-ink-muted">
             {pt.report.privacyNote}
           </p>
-          <Button type="submit" variant="primary" size="lg" loading={submitting}>
-            {submitting ? pt.report.submitting : pt.report.submit}
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            loading={submitting}
+            disabled={isDbUnavailable}
+          >
+            {isDbUnavailable
+              ? pt.report.submitDisabledDb
+              : submitting
+                ? pt.report.submitting
+                : pt.report.submit}
           </Button>
         </div>
       </form>

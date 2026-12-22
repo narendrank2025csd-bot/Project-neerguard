@@ -75,6 +75,13 @@ export function wrapDatabaseError(error: unknown, contextMessage: string): Datab
       constraint,
     });
   }
+  if (pgCode === '40001' || pgCode === '40P01') {
+    return new DatabaseError('CONFLICT', `${contextMessage}: concurrent update conflict, please retry`, {
+      cause: error,
+      pgCode,
+      constraint,
+    });
+  }
   if (
     pgCode === 'ECONNREFUSED' ||
     pgCode === 'ECONNRESET' ||
@@ -142,7 +149,9 @@ export function isConnectionError(error: unknown): boolean {
     code === '08000' ||
     code === '08003' ||
     code === '08006' ||
-    code === '53300'
+    code === '53300' ||
+    code === '28P01' ||
+    code === '28000'
   ) {
     return true;
   }

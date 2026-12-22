@@ -103,7 +103,14 @@ export function createDataImportsRouter(deps: {
         meta: {
           requestId: req.requestId ?? 'unknown',
           generatedAt: new Date().toISOString(),
-          dataOrigin: data.readinessStatus === 'DEMONSTRATION_ONLY' ? 'SYNTHETIC_DEMO' : 'VERIFIED_IMPORT',
+          dataOrigin:
+            data.readinessStatus === 'DEMONSTRATION_ONLY'
+              ? 'SYNTHETIC_DEMO'
+              : data.readinessStatus === 'NO_DATA'
+                ? 'SYSTEM'
+                : data.readinessStatus === 'PARTIALLY_VERIFIED'
+                  ? 'MIXED'
+                  : 'VERIFIED_IMPORT',
         },
       });
     } catch (err) {

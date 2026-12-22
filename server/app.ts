@@ -25,9 +25,25 @@ export function createApiApp(env: AppEnv, v1Deps: V1RouterDependencies = {}): ex
             directives: {
               defaultSrc: ["'self'"],
               scriptSrc: ["'self'"],
+              workerSrc: ["'self'", 'blob:'],
+              childSrc: ["'self'", 'blob:'],
               styleSrc: ["'self'", "'unsafe-inline'"],
-              imgSrc: ["'self'", 'data:', 'https://*.tile.openstreetmap.org'],
-              connectSrc: ["'self'", 'https://identitytoolkit.googleapis.com', 'https://securetoken.googleapis.com'],
+              fontSrc: ["'self'", 'data:', 'https://tiles.openfreemap.org'],
+              imgSrc: [
+                "'self'",
+                'data:',
+                'blob:',
+                'https://*.tile.openstreetmap.org',
+                'https://tiles.openfreemap.org',
+                'https://s3.amazonaws.com',
+              ],
+              connectSrc: [
+                "'self'",
+                'https://identitytoolkit.googleapis.com',
+                'https://securetoken.googleapis.com',
+                'https://tiles.openfreemap.org',
+                'https://s3.amazonaws.com',
+              ],
             },
           }
         : false,

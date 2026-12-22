@@ -15,6 +15,10 @@ import {
   type VerificationOutcome,
 } from '../../../shared/citizen-portal.ts';
 import type { DataOrigin, UserRole } from '../../../shared/enums.ts';
+import type {
+  LocalBodyType,
+  UrbanRuralClassification,
+} from '../../../shared/tn-admin-directory.ts';
 import { AppError } from '../../middleware/error-handler.ts';
 import { wrapDatabaseError } from '../errors.ts';
 import type { NeerguardDatabase } from '../index.ts';
@@ -26,15 +30,28 @@ import {
   complaintInvestigations,
   complaintPublicUpdates,
 } from '../schema/complaints.ts';
+import { districts } from '../schema/jurisdiction.ts';
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface StoredComplaintRecord {
   id: string;
   referenceNumber: string;
   category: ComplaintCategory;
   districtCode: string;
-  districtId: string;
+  districtId: string | null;
   districtNameEn: string;
   districtNameTa: string;
+  stateCode?: string;
+  subdivisionId?: string | null;
+  localBodyId?: string | null;
+  localBodyType?: LocalBodyType | null;
+  urbanRural?: UrbanRuralClassification | null;
+  wardId?: string | null;
+  wardLabel?: string | null;
+  localityId?: string | null;
+  manualLocality?: string | null;
+  addressLandmark?: string | null;
   location: string;
   description: string;
   status: ComplaintStatus;
@@ -60,10 +77,20 @@ export interface StoredComplaintRecord {
 
 export interface CreateComplaintPersistencePayload {
   category: ComplaintCategory;
-  districtId: string;
+  districtId: string | null;
   districtCode: string;
   districtNameEn: string;
   districtNameTa: string;
+  stateCode?: string;
+  subdivisionId?: string | null;
+  localBodyId?: string | null;
+  localBodyType?: LocalBodyType | null;
+  urbanRural?: UrbanRuralClassification | null;
+  wardId?: string | null;
+  wardLabel?: string | null;
+  localityId?: string | null;
+  manualLocality?: string | null;
+  addressLandmark?: string | null;
   location: string;
   description: string;
   priority: ComplaintPriority;
@@ -157,7 +184,7 @@ export interface PersistVerificationPayload {
  * Storage boundary decoupling complaint business rules from PostgreSQL vs in-memory demo mode.
  */
 export interface ComplaintRepository {
-  readonly mode: 'POSTGRES' | 'IN_MEMORY_DEMO';
+  readonly mode: 'POSTGRES' | 'IN_MEMORY_DEMO' | 'UNCONFIGURED';
   listAll(): Promise<StoredComplaintRecord[]>;
   findByReference(reference: string): Promise<StoredComplaintRecord | null>;
   create(payload: CreateComplaintPersistencePayload): Promise<StoredComplaintRecord>;
@@ -166,6 +193,47 @@ export interface ComplaintRepository {
   addInvestigation(payload: PersistInvestigationPayload): Promise<StoredComplaintRecord>;
   addCorrectiveAction(payload: PersistCorrectiveActionPayload): Promise<StoredComplaintRecord>;
   verifyCorrectiveAction(payload: PersistVerificationPayload): Promise<StoredComplaintRecord>;
+}
+
+/**
+ * Explicit fail-closed repository used when PostgreSQL is unavailable and
+ * ENABLE_IN_MEMORY_DEMO is not explicitly enabled in non-production environments.
+ */
+export function createUnconfiguredComplaintRepository(): ComplaintRepository {
+  const unavailable = () =>
+    new AppError(
+      503,
+      'DATABASE_NOT_CONFIGURED',
+      'Complaint submission and tracking are temporarily unavailable while civic records storage is being connected. Please try again shortly.',
+    );
+
+  return {
+    mode: 'UNCONFIGURED',
+    async listAll() {
+      throw unavailable();
+    },
+    async findByReference() {
+      throw unavailable();
+    },
+    async create() {
+      throw unavailable();
+    },
+    async applyTransition() {
+      throw unavailable();
+    },
+    async applyAssignment() {
+      throw unavailable();
+    },
+    async addInvestigation() {
+      throw unavailable();
+    },
+    async addCorrectiveAction() {
+      throw unavailable();
+    },
+    async verifyCorrectiveAction() {
+      throw unavailable();
+    },
+  };
 }
 
 const MAX_IN_MEMORY_COMPLAINTS = 500;
@@ -230,6 +298,16 @@ export function createInMemoryComplaintRepository(
         districtCode: payload.districtCode,
         districtNameEn: payload.districtNameEn,
         districtNameTa: payload.districtNameTa,
+        stateCode: payload.stateCode ?? 'TN',
+        subdivisionId: payload.subdivisionId ?? null,
+        localBodyId: payload.localBodyId ?? null,
+        localBodyType: payload.localBodyType ?? null,
+        urbanRural: payload.urbanRural ?? null,
+        wardId: payload.wardId ?? null,
+        wardLabel: payload.wardLabel ?? null,
+        localityId: payload.localityId ?? null,
+        manualLocality: payload.manualLocality ?? null,
+        addressLandmark: payload.addressLandmark ?? null,
         location: payload.location,
         description: payload.description,
         status: 'SUBMITTED',
@@ -465,6 +543,16 @@ export function createPostgresComplaintRepository(
       districtCode: r.districtCode,
       districtNameEn: r.districtNameEn,
       districtNameTa: r.districtNameTa,
+      stateCode: r.stateCode,
+      subdivisionId: r.subdivisionId,
+      localBodyId: r.localBodyId,
+      localBodyType: r.localBodyType as LocalBodyType | null,
+      urbanRural: r.urbanRural as UrbanRuralClassification | null,
+      wardId: r.wardId,
+      wardLabel: r.wardLabel,
+      localityId: r.localityId,
+      manualLocality: r.manualLocality,
+      addressLandmark: r.addressLandmark,
       location: r.location,
       description: r.description,
       status: r.status,
@@ -616,15 +704,45 @@ export function createPostgresComplaintRepository(
         const referenceNumber = formatComplaintReference(year, seqNum);
         const submittedDate = new Date(payload.initialUpdate.updatedAt);
 
+        // Resolve an operational `districts` UUID when available without fabricating rows
+        // or failing inserts for the 34 districts awaiting operational onboarding.
+        let resolvedDistrictId: string | null = null;
+        if (payload.districtId && UUID_PATTERN.test(payload.districtId)) {
+          const existing = await tx
+            .select({ id: districts.id })
+            .from(districts)
+            .where(eq(districts.id, payload.districtId))
+            .limit(1);
+          resolvedDistrictId = existing[0]?.id ?? null;
+        }
+        if (!resolvedDistrictId) {
+          const byCode = await tx
+            .select({ id: districts.id })
+            .from(districts)
+            .where(eq(districts.code, payload.districtCode))
+            .limit(1);
+          resolvedDistrictId = byCode[0]?.id ?? null;
+        }
+
         const [inserted] = await tx
           .insert(citizenComplaints)
           .values({
             referenceNumber,
             category: payload.category,
-            districtId: payload.districtId,
+            districtId: resolvedDistrictId,
             districtCode: payload.districtCode,
             districtNameEn: payload.districtNameEn,
             districtNameTa: payload.districtNameTa,
+            stateCode: payload.stateCode ?? 'TN',
+            subdivisionId: payload.subdivisionId ?? null,
+            localBodyId: payload.localBodyId ?? null,
+            localBodyType: payload.localBodyType ?? null,
+            urbanRural: payload.urbanRural ?? null,
+            wardId: payload.wardId ?? null,
+            wardLabel: payload.wardLabel ?? null,
+            localityId: payload.localityId ?? null,
+            manualLocality: payload.manualLocality ?? null,
+            addressLandmark: payload.addressLandmark ?? null,
             location: payload.location,
             description: payload.description,
             status: 'SUBMITTED',

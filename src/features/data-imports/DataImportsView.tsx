@@ -74,7 +74,15 @@ export function DataImportsView({ profile, locale, t }: DataImportsViewProps) {
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl font-semibold text-civic-navy">{dt.title}</h1>
             {di.readiness ? (
-              <Badge tone={di.readiness.persistenceMode === 'POSTGRES' ? 'success' : 'provenance'}>
+              <Badge
+                tone={
+                  di.readiness.persistenceMode === 'POSTGRES'
+                    ? 'success'
+                    : di.readiness.persistenceMode === 'IN_MEMORY_DEMO'
+                      ? 'provenance'
+                      : 'warning'
+                }
+              >
                 {di.readiness.persistenceMode}
               </Badge>
             ) : null}
@@ -105,13 +113,16 @@ export function DataImportsView({ profile, locale, t }: DataImportsViewProps) {
       </div>
 
       <div className="space-y-2">
-        <div
-          role="note"
-          className="flex items-start gap-2 rounded-sm border border-provenance-border bg-provenance-bg px-4 py-2 text-xs text-provenance-ink"
-        >
-          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>{dt.demoWarning}</span>
-        </div>
+        {(di.readiness?.persistenceMode === 'IN_MEMORY_DEMO' ||
+          (di.readiness?.syntheticAssetCount ?? 0) > 0) ? (
+          <div
+            role="note"
+            className="flex items-start gap-2 rounded-sm border border-provenance-border bg-provenance-bg px-4 py-2 text-xs text-provenance-ink"
+          >
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{dt.demoWarning}</span>
+          </div>
+        ) : null}
         <div className="rounded-sm border border-status-info-border bg-status-info-bg px-4 py-2 text-xs text-status-info-fg">
           {dt.scadaNotice}
         </div>

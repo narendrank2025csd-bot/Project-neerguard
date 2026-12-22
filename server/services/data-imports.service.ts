@@ -23,7 +23,10 @@ import {
   createInMemoryDataImportRepository,
   type DataImportRepository,
 } from '../db/repositories/data-imports.repository.ts';
-import { SEED_DISTRICTS } from '../db/seed/districts.ts';
+import {
+  TN_DISTRICT_CODES,
+  TN_DISTRICTS_REFERENCE,
+} from '../../shared/tn-districts.ts';
 import { AppError } from '../middleware/error-handler.ts';
 import type { InfrastructureIntelligenceService } from './infrastructure-intelligence.service.ts';
 
@@ -32,14 +35,43 @@ export interface DataImportActor {
   role: UserRole;
 }
 
-const KNOWN_DISTRICT_CODES = new Set(SEED_DISTRICTS.map((d) => d.code.toUpperCase()));
+const KNOWN_DISTRICT_CODES = new Set(TN_DISTRICT_CODES);
+
+/**
+ * Maps legacy deterministic district UUIDs (used in jurisdiction scopes) back
+ * to canonical TN district codes without importing demonstration seed datasets.
+ */
+function districtAliasUuid(code: string): string {
+  const hash = crypto
+    .createHash('sha256')
+    .update(`neerguard:SYNTH-TN-DEMO-V1:district:${code.toUpperCase()}`)
+    .digest('hex');
+  const timeLow = hash.slice(0, 8);
+  const timeMid = hash.slice(8, 12);
+  const timeHi = `5${hash.slice(13, 16)}`;
+  const clockSeq = ((parseInt(hash.slice(16, 18), 16) & 0x3f) | 0x80)
+    .toString(16)
+    .padStart(2, '0');
+  const clockRest = hash.slice(18, 20);
+  const node = hash.slice(20, 32);
+  return `${timeLow}-${timeMid}-${timeHi}-${clockSeq}${clockRest}-${node}`;
+}
+
+const DISTRICT_CODE_BY_ALIAS_ID = new Map<string, string>(
+  TN_DISTRICTS_REFERENCE.map((d) => [districtAliasUuid(d.code), d.code.toUpperCase()]),
+);
 
 function getScopedDistrictCodes(scope: AccessScope): Set<string> | null {
   if (scope.hasStatewideRead) return null;
   const codes = new Set<string>();
   for (const id of scope.districtIds) {
-    const match = SEED_DISTRICTS.find((d) => d.id === id || d.code === id);
-    if (match) codes.add(match.code.toUpperCase());
+    const upper = id.trim().toUpperCase();
+    if (KNOWN_DISTRICT_CODES.has(upper)) {
+      codes.add(upper);
+      continue;
+    }
+    const aliased = DISTRICT_CODE_BY_ALIAS_ID.get(id);
+    if (aliased) codes.add(aliased);
   }
   return codes;
 }
@@ -62,7 +94,7 @@ export class DataImportsService {
     this.repository = repository ?? createInMemoryDataImportRepository();
   }
 
-  getPersistenceMode(): 'POSTGRES' | 'IN_MEMORY_DEMO' {
+  getPersistenceMode(): 'POSTGRES' | 'IN_MEMORY_DEMO' | 'UNCONFIGURED' {
     return this.repository.mode;
   }
 
@@ -461,14 +493,20 @@ export class DataImportsService {
     ]);
 
     const verifiedAssetCount = assets.filter((a) => a.dataSource === 'VERIFIED_IMPORT').length;
+    const unverifiedImportAssetCount = assets.filter(
+      (a) => a.dataSource === 'IMPORTED_UNVERIFIED',
+    ).length;
+    const manualEntryAssetCount = assets.filter((a) => a.dataSource === 'MANUAL_ENTRY').length;
+    const sensorIotAssetCount = assets.filter((a) => a.dataSource === 'SENSOR_IOT').length;
     const syntheticAssetCount = assets.filter((a) => a.dataSource === 'SYNTHETIC_DEMO').length;
     const liveAssetCount = assets.filter((a) => a.dataSource === 'LIVE_OPERATIONAL').length;
     const mappedAssetCount = assets.filter((a) => a.coordinateStatus === 'MAPPED').length;
     const unmappedAssetCount = assets.length - mappedAssetCount;
 
-    const nonSynthetic = verifiedAssetCount + liveAssetCount;
+    // Only explicitly verified imports and live operational assets count toward verified share.
+    const verifiedOperationalCount = verifiedAssetCount + liveAssetCount;
     const verifiedSharePct =
-      assets.length > 0 ? Math.round((nonSynthetic / assets.length) * 1000) / 10 : 0;
+      assets.length > 0 ? Math.round((verifiedOperationalCount / assets.length) * 1000) / 10 : 0;
 
     const reservoirs = assets.filter((a) => a.category === 'RESERVOIR');
     const thirtyDaysAgoMs = Date.now() - 30 * 24 * 60 * 60 * 1000;
@@ -479,7 +517,12 @@ export class DataImportsService {
     }).length;
 
     const verifiedImports = batches
-      .filter((b) => b.status === 'IMPORTED' && b.sourceClassification !== 'SYNTHETIC_DEMO')
+      .filter(
+        (b) =>
+          b.status === 'IMPORTED' &&
+          (b.sourceClassification === 'VERIFIED_IMPORT' ||
+            b.sourceClassification === 'LIVE_OPERATIONAL'),
+      )
       .map((b) => b.importedAt)
       .filter((ts): ts is string => ts !== null)
       .sort()
@@ -492,15 +535,20 @@ export class DataImportsService {
       .reverse();
 
     const readinessStatus: DataReadinessSummaryDto['readinessStatus'] =
-      nonSynthetic === 0
-        ? 'DEMONSTRATION_ONLY'
-        : verifiedSharePct >= 70
-          ? 'OPERATIONAL_READY'
-          : 'PARTIALLY_VERIFIED';
+      assets.length === 0
+        ? 'NO_DATA'
+        : verifiedOperationalCount === 0 && syntheticAssetCount > 0 && unverifiedImportAssetCount === 0 && manualEntryAssetCount === 0 && sensorIotAssetCount === 0
+          ? 'DEMONSTRATION_ONLY'
+          : verifiedSharePct >= 70
+            ? 'OPERATIONAL_READY'
+            : 'PARTIALLY_VERIFIED';
 
     return {
       totalInfrastructureAssets: assets.length,
       verifiedAssetCount,
+      unverifiedImportAssetCount,
+      manualEntryAssetCount,
+      sensorIotAssetCount,
       syntheticAssetCount,
       liveAssetCount,
       mappedAssetCount,

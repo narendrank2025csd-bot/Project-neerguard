@@ -74,7 +74,14 @@ export function AnnouncementsView({
       {loading ? (
         <Skeleton className="h-64 w-full" />
       ) : filtered.length === 0 ? (
-        <EmptyState title={pt.announcements.empty} description={pt.announcements.subtitle} />
+        <EmptyState
+          title={pt.announcements.empty}
+          description={
+            announcements.length === 0
+              ? pt.unavailableData.noAnnouncements
+              : pt.announcements.subtitle
+          }
+        />
       ) : (
         <div className="divide-y divide-border-subtle border-y border-border-subtle bg-surface-card">
           {filtered.map((ann) => {

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -19,18 +19,39 @@ import { EmptyState } from '../../components/ui/EmptyState.tsx';
 import { Input } from '../../components/ui/Input.tsx';
 import { Skeleton } from '../../components/ui/Skeleton.tsx';
 import type { Messages } from '../../i18n/index.ts';
+import { DistrictWaterProfilePanel } from './DistrictWaterProfilePanel.tsx';
 
 export interface WaterInfoViewProps {
   districts: readonly PublicDistrictWaterDto[];
   loading: boolean;
   locale: SupportedLocale;
   t: Messages;
+  initialDistrictCode?: string | null;
+  onViewDistrictOnMap?: (districtCode: string) => void;
+  onReportIssue?: () => void;
 }
 
-export function WaterInfoView({ districts, loading, locale, t }: WaterInfoViewProps) {
+export function WaterInfoView({
+  districts,
+  loading,
+  locale,
+  t,
+  initialDistrictCode,
+  onViewDistrictOnMap,
+  onReportIssue,
+}: WaterInfoViewProps) {
   const pt = t.portal;
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | WaterAvailabilityState>('ALL');
+  const [profileDistrictCode, setProfileDistrictCode] = useState(
+    initialDistrictCode || 'TN-CHE',
+  );
+
+  useEffect(() => {
+    if (initialDistrictCode) {
+      setProfileDistrictCode(initialDistrictCode);
+    }
+  }, [initialDistrictCode]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -41,15 +62,18 @@ export function WaterInfoView({ districts, loading, locale, t }: WaterInfoViewPr
     });
   }, [districts, search, statusFilter]);
 
-  const chartData = filtered.map((d) => ({
-    name: locale === 'ta' ? d.nameTa : d.nameEn,
-    actual: d.dailySupplyMld,
-    target: d.targetSupplyMld,
-  }));
+  const chartData = filtered
+    .filter((d) => d.dailySupplyMld !== null && d.targetSupplyMld !== null)
+    .map((d) => ({
+      name: locale === 'ta' ? d.nameTa : d.nameEn,
+      actual: d.dailySupplyMld as number,
+      target: d.targetSupplyMld as number,
+    }));
 
-  const statusTextClass = (state: WaterAvailabilityState) => {
+  const statusTextClass = (state: WaterAvailabilityState | 'UNAVAILABLE') => {
     if (state === 'NORMAL') return 'text-status-success-fg font-semibold';
     if (state === 'LIMITED') return 'text-status-warning-fg font-semibold';
+    if (state === 'UNAVAILABLE') return 'text-ink-muted font-medium';
     return 'text-status-danger-fg font-semibold';
   };
 
@@ -61,6 +85,16 @@ export function WaterInfoView({ districts, loading, locale, t }: WaterInfoViewPr
           {pt.waterInfo.subtitle}
         </p>
       </div>
+
+      {/* Comprehensive District Water Information Profile (All 38 Districts) */}
+      <DistrictWaterProfilePanel
+        selectedDistrictCode={profileDistrictCode}
+        onSelectDistrictCode={setProfileDistrictCode}
+        locale={locale}
+        t={t}
+        onViewOnMap={onViewDistrictOnMap}
+        onReportIssue={onReportIssue}
+      />
 
       {/* Interactive Filter Controls */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -112,9 +146,9 @@ export function WaterInfoView({ districts, loading, locale, t }: WaterInfoViewPr
         <div className="h-64 w-full">
           {loading ? (
             <Skeleton className="h-full w-full" />
-          ) : filtered.length === 0 ? (
+          ) : chartData.length === 0 ? (
             <div className="flex h-full items-center justify-center text-xs text-ink-muted">
-              {pt.waterInfo.empty}
+              {filtered.length === 0 ? pt.waterInfo.empty : pt.unavailableData.noSupplyData}
             </div>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
@@ -204,15 +238,19 @@ export function WaterInfoView({ districts, loading, locale, t }: WaterInfoViewPr
                       </span>
                     </td>
                     <td className="px-4 py-3.5 text-right align-top font-mono tabular-nums text-ink-primary">
-                      {d.dailySupplyMld} / {d.targetSupplyMld}
+                      {d.dailySupplyMld !== null && d.targetSupplyMld !== null
+                        ? `${d.dailySupplyMld} / ${d.targetSupplyMld}`
+                        : pt.unavailableData.value}
                     </td>
                     <td className="px-4 py-3.5 text-right align-top font-mono tabular-nums text-ink-primary">
-                      {d.attainmentPct.toFixed(1)}%
+                      {d.attainmentPct !== null ? `${d.attainmentPct.toFixed(1)}%` : '—'}
                     </td>
                     <td className="px-4 py-3.5 text-right align-top font-mono tabular-nums text-ink-primary">
-                      {d.storageIndexPct}%
+                      {d.storageIndexPct !== null ? `${d.storageIndexPct}%` : '—'}
                     </td>
-                    <td className="px-4 py-3.5 align-top text-ink-secondary">{schedule}</td>
+                    <td className="px-4 py-3.5 align-top text-ink-secondary">
+                      {schedule ?? pt.unavailableData.schedulePending}
+                    </td>
                     <td className="px-4 py-3.5 text-right align-top font-mono tabular-nums text-civic-navy">
                       {d.openComplaints}
                     </td>

@@ -69,7 +69,7 @@ export interface TransitionBatchStatusPayload {
 }
 
 export interface DataImportRepository {
-  readonly mode: 'POSTGRES' | 'IN_MEMORY_DEMO';
+  readonly mode: 'POSTGRES' | 'IN_MEMORY_DEMO' | 'UNCONFIGURED';
   listAll(): Promise<DataImportBatchSummaryDto[]>;
   findByRef(importRef: string): Promise<DataImportBatchDetailDto | null>;
   createBatch(payload: CreateImportBatchPayload): Promise<DataImportBatchDetailDto>;
@@ -79,6 +79,38 @@ export interface DataImportRepository {
     approvedForImport: boolean,
   ): Promise<DataImportBatchDetailDto>;
   transitionBatchStatus(payload: TransitionBatchStatusPayload): Promise<DataImportBatchDetailDto>;
+}
+
+/**
+ * Explicit fail-closed repository used when PostgreSQL is unavailable and
+ * ENABLE_IN_MEMORY_DEMO is not explicitly enabled in non-production environments.
+ */
+export function createUnconfiguredDataImportRepository(): DataImportRepository {
+  const unavailable = () =>
+    new AppError(
+      503,
+      'DATABASE_NOT_CONFIGURED',
+      'PostgreSQL is not configured in this environment. Data import batches require a live database connection.',
+    );
+
+  return {
+    mode: 'UNCONFIGURED',
+    async listAll() {
+      throw unavailable();
+    },
+    async findByRef() {
+      throw unavailable();
+    },
+    async createBatch() {
+      throw unavailable();
+    },
+    async toggleRowApproval() {
+      throw unavailable();
+    },
+    async transitionBatchStatus() {
+      throw unavailable();
+    },
+  };
 }
 
 function summarizeRows(rows: readonly DataImportRowDto[]) {

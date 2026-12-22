@@ -52,7 +52,7 @@ export function ReservoirIntelligencePanel({
   const [inflowMld, setInflowMld] = useState('');
   const [outflowMld, setOutflowMld] = useState('');
   const [dataQuality, setDataQuality] = useState<ReservoirDataQuality>('PROVISIONAL');
-  const [dataSource, setDataSource] = useState<InfrastructureDataSource>('VERIFIED_IMPORT');
+  const [dataSource, setDataSource] = useState<InfrastructureDataSource>('MANUAL_ENTRY');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
@@ -119,9 +119,10 @@ export function ReservoirIntelligencePanel({
           const latest = res.latestObservation;
           const chartData = res.trend.map((obs) => ({
             date: obs.recordedAt.slice(5, 10),
-            storagePct: obs.storagePct ?? 0,
+            storagePct: obs.storagePct,
             storedVolumeMcm: obs.storedVolumeMcm,
           }));
+          const hasPlottableStoragePct = chartData.some((pt) => pt.storagePct !== null);
 
           return (
             <Card key={res.assetRef} padded className="space-y-4">
@@ -142,6 +143,19 @@ export function ReservoirIntelligencePanel({
                   {latest ? (
                     <Badge tone={qualityBadgeTone(latest.dataQuality)}>
                       {it.quality[latest.dataQuality]}
+                    </Badge>
+                  ) : null}
+                  {latest?.verificationStatus ? (
+                    <Badge
+                      tone={
+                        latest.verificationStatus === 'VERIFIED'
+                          ? 'success'
+                          : latest.verificationStatus === 'REJECTED'
+                            ? 'danger'
+                            : 'neutral'
+                      }
+                    >
+                      {it.verificationStatuses[latest.verificationStatus]}
                     </Badge>
                   ) : null}
                   <Badge tone={dataSourceBadgeTone(res.dataSource)}>
@@ -186,7 +200,7 @@ export function ReservoirIntelligencePanel({
                   </span>
                 </div>
 
-                {chartData.length === 0 ? (
+                {!hasPlottableStoragePct ? (
                   <p className="rounded-sm border border-border-subtle bg-surface-subtle px-3 py-6 text-center text-xs text-ink-muted">
                     {it.reservoirs.noObservations}
                   </p>
@@ -198,7 +212,12 @@ export function ReservoirIntelligencePanel({
                         <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#475569' }} />
                         <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: '#475569' }} unit="%" />
                         <RechartsTooltip
-                          formatter={(value) => [`${Number(value ?? 0).toFixed(1)}%`, 'Storage %']}
+                          formatter={(value) => [
+                            value == null || Number.isNaN(Number(value))
+                              ? '—'
+                              : `${Number(value).toFixed(1)}%`,
+                            'Storage %',
+                          ]}
                         />
                         <Area
                           type="monotone"
@@ -207,6 +226,7 @@ export function ReservoirIntelligencePanel({
                           fill="#0f766e"
                           fillOpacity={0.18}
                           strokeWidth={2}
+                          connectNulls={false}
                         />
                       </AreaChart>
                     </ResponsiveContainer>

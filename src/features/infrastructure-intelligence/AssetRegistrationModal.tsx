@@ -55,7 +55,7 @@ export function AssetRegistrationModal({
   const [conditionStatus, setConditionStatus] = useState<InfrastructureHealthStatus>('GOOD');
   const [maintenanceStatus, setMaintenanceStatus] =
     useState<InfrastructureMaintenanceStatus>('UP_TO_DATE');
-  const [dataSource, setDataSource] = useState<InfrastructureDataSource>('VERIFIED_IMPORT');
+  const [dataSource, setDataSource] = useState<InfrastructureDataSource>('MANUAL_ENTRY');
   const [installationDate, setInstallationDate] = useState('');
 
   // Category-specific optional specs

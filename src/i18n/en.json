@@ -1103,7 +1103,9 @@
   "portal": {
     "nav": {
       "home": "Home",
+      "explorer3d": "3D Explorer",
       "waterInfo": "Water Info",
+      "dataSources": "Data Sources",
       "report": "Report Issue",
       "track": "Track Status",
       "announcements": "Announcements",
@@ -1124,12 +1126,21 @@
       "title": "Demonstration Data Active",
       "body": "District water metrics, announcements, and sample complaint records are deterministic demonstration data (SYNTHETIC_DEMO). Submitted complaints persist only for the current server session."
     },
+    "unavailableBanner": {
+      "title": "Live Water Feeds Pending",
+      "body": "Official Tamil Nadu government water data feeds are not yet connected. Verified district supply readings, public advisories, and online complaint filing will appear here as services come online."
+    },
+    "liveBanner": {
+      "title": "Live Citizen Portal",
+      "body": "Citizen complaint submission and status tracking are active. Verified district supply measurements and official advisories appear as soon as participating utilities publish them."
+    },
     "home": {
       "kicker": "Tamil Nadu Civic Water Service Portal",
       "headline": "Reliable water information and responsive public issue reporting across Tamil Nadu",
       "subtitle": "Check district supply schedules, read service advisories, report leaks or contamination, and follow progress with a unique tracking reference.",
       "primaryCta": "Report a Problem",
       "secondaryCta": "Track a Complaint",
+      "openExplorerCta": "Open 3D Explorer",
       "kpiDistricts": "Monitored Districts",
       "kpiSupply": "Daily Water Supply",
       "kpiAnnouncements": "Active Advisories",
@@ -1181,15 +1192,47 @@
     "availability": {
       "NORMAL": "Normal",
       "LIMITED": "Limited",
-      "ALERT": "Alert"
+      "ALERT": "Alert",
+      "UNAVAILABLE": "Data unavailable"
+    },
+    "unavailableData": {
+      "value": "Unavailable",
+      "noAnnouncements": "No verified public announcements are currently available.",
+      "noSupplyData": "Verified district supply measurements are not yet available.",
+      "noComplaintsDb": "Online complaint submission is temporarily unavailable while civic records storage is being connected.",
+      "schedulePending": "Schedule not published",
+      "sourceLabel": "Verified source pending"
     },
     "report": {
       "title": "Report a Water Problem",
       "subtitle": "Report public water infrastructure issues directly to the relevant municipal desk. No personal account is required.",
       "categoryLabel": "Complaint Category",
       "categoryPlaceholder": "Select issue category",
-      "districtLabel": "District",
+      "districtLabel": "District (All 38 Tamil Nadu Districts)",
       "districtPlaceholder": "Select district",
+      "districtSearchPlaceholder": "Search district (English, Tamil, or code)",
+      "districtNoMatches": "No matching district found",
+      "areaTypeLabel": "Area Classification",
+      "areaTypeAll": "All verified local bodies",
+      "areaTypeUrban": "Urban Local Bodies",
+      "areaTypeRural": "Rural Local Bodies",
+      "localBodyLabel": "Local Body (Optional)",
+      "localBodyPlaceholder": "Select corporation or district panchayat",
+      "localBodyNoneOption": "Not listed / Enter locality manually",
+      "localBodySearchPlaceholder": "Filter local bodies",
+      "localBodyCoverageNote": "Showing verified Municipal Corporations & District Panchayats. Municipalities, town panchayats, blocks, village panchayats, and wards are pending official import — you can still submit with manual locality details below.",
+      "localBodyTypeLabels": {
+        "MUNICIPAL_CORPORATION": "Municipal Corporation",
+        "MUNICIPALITY": "Municipality",
+        "TOWN_PANCHAYAT": "Town Panchayat",
+        "DISTRICT_PANCHAYAT": "District Panchayat",
+        "BLOCK_PANCHAYAT": "Block Panchayat",
+        "VILLAGE_PANCHAYAT": "Village Panchayat"
+      },
+      "wardLabel": "Ward Number / Name (Optional)",
+      "wardPlaceholder": "e.g., Ward 14 (optional if unknown)",
+      "manualLocalityLabel": "Town / Village / Locality (Optional)",
+      "manualLocalityPlaceholder": "e.g., Srirangam, Pollachi, or village name",
       "locationLabel": "Street, Ward or Landmark",
       "locationPlaceholder": "e.g., MS Koil Street near Depot 55 junction",
       "descriptionLabel": "Description of the Issue",
@@ -1199,8 +1242,11 @@
       "attachmentRemove": "Remove attachment",
       "attachmentError": "Select a valid JPEG, PNG, or WebP image under 5 MB.",
       "submit": "Submit Complaint",
+      "submitDisabledDb": "Online complaint filing temporarily unavailable",
       "submitting": "Submitting...",
       "validationError": "Please complete all required fields (location 3+ characters, description 10+ characters).",
+      "dbUnavailableBannerTitle": "Online complaint filing is temporarily unavailable",
+      "dbUnavailableBannerBody": "Civic records storage is currently offline while official connections are being prepared. Submissions are paused so every filed complaint receives a genuine, permanently saved reference number.",
       "confirmTitle": "Complaint Registered",
       "confirmBody": "Your report has been logged for review. Save the reference number below to track status updates.",
       "referenceLabel": "Complaint Reference Number",
@@ -1307,6 +1353,185 @@
       "colCategory": "Category",
       "colDistrict": "District",
       "colStatus": "Status"
+    },
+    "explorer3d": {
+      "kicker": "Stage 15D · Open Geospatial Intelligence",
+      "title": "NEERGUARD 3D Explorer",
+      "subtitle": "Explore Tamil Nadu terrain elevation, rivers, urban corridors, 3D buildings, and all 38 districts using free open-source mapping (MapLibre GL JS, OpenFreeMap, and AWS Terrarium DEM).",
+      "mapAriaLabel": "Interactive 3D map of Tamil Nadu",
+      "controlsAriaLabel": "3D Explorer map controls",
+      "attributionLabel": "Map & Terrain Attribution",
+      "actions": {
+        "refresh": "Refresh",
+        "toggleSources": "GIS Data Sources"
+      },
+      "notices": {
+        "openBasemapOnlyTitle": "Interactive Map & Terrain Active (Official Water Data Pending)",
+        "openBasemapOnlyBody": "Showing real OpenStreetMap geography, 3D buildings, and terrain elevation. Official water infrastructure locations are pending government connection, so no unverified markers are displayed.",
+        "demoTitle": "Demonstration Infrastructure Markers Active",
+        "demoBody": "Orange markers include SYNTHETIC_DEMO placeholders alongside real OpenFreeMap/Terrarium terrain layers. They are not live verified government readings.",
+        "liveTitle": "Live Verified Markers + Open Terrain Active",
+        "liveBody": "Displaying verified non-synthetic operational infrastructure markers overlaid on open Tamil Nadu vector and terrain data."
+      },
+      "controls": {
+        "basemapTitle": "Basemap & Camera",
+        "layersTitle": "3D Layers & Overlays",
+        "exaggeration": "Terrain Exaggeration",
+        "presetsTitle": "Quick Jump Presets",
+        "districtsTitle": "All 38 Districts",
+        "districtSearchPlaceholder": "Search district name or code…",
+        "noDistrictMatch": "No districts matched your search.",
+        "boundaryPendingShort": "Boundary pending"
+      },
+      "camera": {
+        "reset": "Reset TN",
+        "view2D": "2D Top-Down",
+        "view3D": "3D Relief",
+        "pitch": "Tilt",
+        "bearing": "Bearing"
+      },
+      "layers": {
+        "terrain3D": "3D Terrain Elevation",
+        "terrain3DHint": "AWS Open Data Terrarium DEM (live)",
+        "hillshade": "Relief Hillshade",
+        "hillshadeHint": "Shaded Western/Eastern Ghats ridges",
+        "buildings3D": "3D Building Extrusions",
+        "buildings3DHint": "Visible when zoomed into towns/cities (z >= 12.5)",
+        "waterways": "Waterways & Lakes Highlight",
+        "waterwaysHint": "OSM visual rivers/lakes (not CWC telemetry)",
+        "districtAnchors": "38 District Jump Anchors",
+        "districtAnchorsHint": "Approx HQ pins for navigation only",
+        "infrastructure": "Water Infrastructure Assets",
+        "infrastructureActiveHint": "Click pins to view provenance & details",
+        "infrastructureEmptyHint": "Awaiting official water infrastructure dataset connection"
+      },
+      "marker": {
+        "localBodiesShort": "local bodies",
+        "approxAnchorNote": "Approx HQ anchor — not boundary centroid"
+      },
+      "featurePanel": {
+        "ariaLabel": "Selected map feature details",
+        "emptyHint": "Select any district anchor, infrastructure marker, or quick-jump preset to inspect metadata and administrative local-body counts.",
+        "close": "Close selection details",
+        "presetTag": "Camera View Preset",
+        "districtLabel": "District",
+        "urbanLocalBodies": "Verified Urban",
+        "ruralLocalBodies": "Verified Rural",
+        "boundaryStatus": "Polygon Status",
+        "districtDisclaimer": "Authoritative TNGIS / Survey of India polygon boundaries are pending official import. Camera jump coordinates reflect approximate district headquarters only.",
+        "demoMarkerNote": "Schematic demonstration marker (not a live government asset measurement).",
+        "verifiedMarkerNote": "Verified infrastructure record from the active civic registry.",
+        "openProfileCta": "Open District Water Profile",
+        "reportCta": "Report a Water Issue"
+      },
+      "inventory": {
+        "title": "GIS Resource Inventory & Availability",
+        "subtitle": "Transparent status of every geographic source referenced by Project Neerguard (see docs/GIS_RESOURCE_INVENTORY.md).",
+        "colLayer": "Layer / Dataset",
+        "colSource": "Source Organisation",
+        "colStatus": "Status",
+        "colNotes": "Availability & Licensing Notes"
+      },
+      "resourceStatuses": {
+        "VERIFIED_LIVE": "Verified Live",
+        "PENDING_LIVE_VERIFICATION": "Pending Verification",
+        "RESTRICTED_MANUAL": "Restricted / Manual",
+        "UNAVAILABLE_LICENSE_REVIEW": "Unavailable / License"
+      },
+      "webglFallback": {
+        "title": "3D WebGL View Unavailable",
+        "body": "This browser or device does not expose WebGL acceleration for the interactive 3D map. You can still browse all 38 districts, report water issues, or switch to a WebGL-capable browser."
+      },
+      "errors": {
+        "loadTitle": "Unable to load 3D Explorer metadata",
+        "initFailed": "Unable to initialize the 3D map engine.",
+        "tileLoadWarning": "Some external vector map style tiles failed to load. Check network access or retry.",
+        "terrainFallbackNotice": "3D terrain tiles were unavailable; automatically switched to flat 2D map mode."
+      },
+      "layerGroups": {
+        "ADMINISTRATIVE": "Administrative Boundaries",
+        "HYDROLOGY": "Hydrology & Water Bodies",
+        "INFRASTRUCTURE": "Water Infrastructure",
+        "CITIZEN": "Citizen Reports"
+      },
+      "layerStatuses": {
+        "liveOsm": "Live OSM",
+        "anchorsOnly": "38 Pins",
+        "pending": "Pending",
+        "footerNote": "Unavailable layers remain visible here with honest status indicators until verified official datasets are imported."
+      },
+      "hierarchy": {
+        "ariaLabel": "Geographic administrative hierarchy navigation",
+        "stateLabel": "Tamil Nadu",
+        "districtPlaceholder": "Select District (38)",
+        "talukLabel": "Select Taluk",
+        "talukPending": "Taluks: pending import",
+        "localBodyLabel": "Select Local Body",
+        "localBodyPending": "Local bodies: pending import",
+        "wardLabel": "Select Ward",
+        "wardPending": "Wards: pending import",
+        "localityPending": "Localities: pending import",
+        "openDistrictProfile": "District Water Profile"
+      }
+    },
+    "districtProfile": {
+      "title": "District Water Information Profile",
+      "subtitle": "Explore verified administrative details, available water resources, reservoirs, infrastructure, supply schedules, groundwater reports, and announcements for any of Tamil Nadu's 38 districts.",
+      "selectLabel": "Select Tamil Nadu District",
+      "errorFallback": "Unable to load district water profile.",
+      "viewOnMap": "View on Interactive Map",
+      "reportIssue": "Report a Water Issue",
+      "demoNotice": "This district profile currently includes SYNTHETIC_DEMO demonstration entries alongside verified administrative directory records. It is not live government telemetry.",
+      "adminTitle": "Administrative Details",
+      "urbanLabel": "Verified Urban Bodies",
+      "ruralLabel": "Verified Rural Bodies",
+      "lowerTiersPending": "Taluks, municipalities, town panchayats, village panchayats, and wards remain empty until verified government bulk import.",
+      "resourcesTitle": "Water Resources & Reservoirs",
+      "groundwaterTitle": "Groundwater Reports",
+      "groundwaterPending": "Pending authorised connection to",
+      "supplyTitle": "Published Water Supply",
+      "supplySchedule": "Schedule",
+      "supplyPending": "No verified government supply schedule or storage figure is connected for this district.",
+      "infrastructureTitle": "Water Infrastructure Assets",
+      "infrastructurePending": "No verified treatment plants, pumping stations, or distribution assets are connected yet.",
+      "announcementsTitle": "Relevant Water Announcements",
+      "announcementsEmpty": "No active district or statewide announcements are connected."
+    },
+    "dataProviders": {
+      "kicker": "Stage 15E · Integration Architecture",
+      "title": "Government Water Data Providers",
+      "subtitle": "Transparent registry of authorised Tamil Nadu and national water data provider interfaces prepared for future verified integration.",
+      "bannerTitle": "Government Database Not Currently Connected",
+      "bannerBody": "No Tamil Nadu Government operational database or credentials are connected in this environment. Only free open-source geographic basemap tiles (OpenFreeMap / OpenStreetMap / AWS Terrarium DEM) are actively loaded.",
+      "kpiTotal": "Provider Interfaces",
+      "kpiActiveOpen": "Active Open Data",
+      "kpiPending": "Pending Integration",
+      "kpiGovDb": "Government DB",
+      "notConnected": "Not Connected",
+      "colSource": "Official Source",
+      "colMethod": "Integration Method",
+      "colAuth": "Authentication",
+      "colFrequency": "Update Frequency",
+      "colLicense": "Licence & Redistribution",
+      "colCoverage": "Geographic Coverage",
+      "importHistoryLabel": "Import batches",
+      "errorTitle": "Unable to load data providers",
+      "errorFallback": "Failed to fetch government data provider metadata.",
+      "categories": {
+        "TN_GOVERNMENT_DATASETS": "Tamil Nadu Government Datasets",
+        "WATER_RESOURCES_DEPARTMENT": "Water Resources Department",
+        "MUNICIPAL_ADMINISTRATION_WATER_SUPPLY": "Municipal Administration & Water Supply",
+        "RURAL_DEVELOPMENT_PANCHAYAT_RAJ": "Rural Development & Panchayat Raj",
+        "GROUNDWATER_MONITORING": "Groundwater Monitoring",
+        "PUBLIC_GEOGRAPHIC_DATASETS": "Public Geographic Datasets",
+        "OTHER_AUTHORISED_SOURCES": "Other Authorised Sources"
+      },
+      "statuses": {
+        "ACTIVE_OPEN_DATA": "Active Open Data",
+        "PENDING_LIVE_VERIFICATION": "Pending Verification",
+        "PENDING_OFFICIAL_INTEGRATION": "Pending Integration",
+        "RESTRICTED_MANUAL_ACCESS": "Restricted / Manual"
+      }
     }
   },
   "complaintOps": {
@@ -1531,8 +1756,17 @@
     },
     "dataSources": {
       "SYNTHETIC_DEMO": "Synthetic Demo",
+      "MANUAL_ENTRY": "Manual Entry",
+      "IMPORTED_UNVERIFIED": "Imported (Unverified)",
       "VERIFIED_IMPORT": "Verified Import",
-      "LIVE_OPERATIONAL": "Live Operational"
+      "LIVE_OPERATIONAL": "Live Operational",
+      "SENSOR_IOT": "Sensor / IoT (Unverified)"
+    },
+    "verificationStatuses": {
+      "UNVERIFIED": "Unverified",
+      "PENDING_VERIFICATION": "Pending Verification",
+      "VERIFIED": "Verified",
+      "REJECTED": "Rejected"
     },
     "quality": {
       "MEASURED": "Measured",
@@ -1601,6 +1835,7 @@
       "parseAndValidate": "Upload & Validate CSV"
     },
     "readinessStatuses": {
+      "NO_DATA": "No Verified Records",
       "DEMONSTRATION_ONLY": "Demonstration Only",
       "PARTIALLY_VERIFIED": "Partially Verified",
       "OPERATIONAL_READY": "Operationally Ready"
@@ -1634,6 +1869,7 @@
     },
     "metrics": {
       "verifiedAssets": "Verified Assets",
+      "unverifiedImports": "Unverified Imports",
       "syntheticAssets": "Synthetic Demo",
       "unmappedAssets": "Unmapped Assets",
       "verifiedShare": "Verified Share",

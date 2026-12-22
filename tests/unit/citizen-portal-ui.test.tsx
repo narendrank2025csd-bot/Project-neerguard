@@ -125,6 +125,8 @@ const SAMPLE_OVERVIEW: PublicWaterOverviewDto = {
   resolvedComplaints: 1,
   lastUpdatedAt: '2026-12-21T08:00:00.000Z',
   dataOrigin: 'SYNTHETIC_DEMO',
+  dataAvailable: true,
+  persistenceMode: 'IN_MEMORY_DEMO',
 };
 
 const SAMPLE_COMPLAINT: CitizenComplaintDto = {
@@ -269,7 +271,7 @@ describe('Public Citizen Portal UI', () => {
       .mockResolvedValueOnce(SAMPLE_COMPLAINT)
       .mockResolvedValueOnce(null);
 
-    render(<TrackComplaintView locale="en" t={en} onTrack={onTrack} />);
+    render(<TrackComplaintView demoMode locale="en" t={en} onTrack={onTrack} />);
 
     // Click seeded sample reference
     fireEvent.click(screen.getByRole('button', { name: 'NG-TN-2026-1001' }));
@@ -303,5 +305,67 @@ describe('Public Citizen Portal UI', () => {
     );
     expect(screen.queryByText('நீரேற்று நிலைய வால்வு பராமரிப்பு')).not.toBeInTheDocument();
     expect(screen.getByText('மழைநீர் சேகரிப்பு ஆய்வு')).toBeInTheDocument();
+  });
+
+  it('hides sample references outside demo mode and displays honest unavailable states', () => {
+    const en = getMessages('en');
+    const unavailableOverview: PublicWaterOverviewDto = {
+      totalDistricts: 0,
+      totalZones: null,
+      totalSupplyMld: null,
+      totalTargetMld: null,
+      averageAttainmentPct: null,
+      normalDistricts: 0,
+      limitedDistricts: 0,
+      alertDistricts: 0,
+      activeAnnouncements: 0,
+      openComplaints: 0,
+      resolvedComplaints: 0,
+      lastUpdatedAt: '2026-12-21T08:00:00.000Z',
+      dataOrigin: 'SYSTEM',
+      dataAvailable: false,
+      persistenceMode: 'UNCONFIGURED',
+    };
+
+    render(
+      <CitizenHomeView
+        overview={unavailableOverview}
+        districts={[]}
+        announcements={[]}
+        loading={false}
+        locale="en"
+        t={en}
+        onNavigate={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(en.portal.unavailableData.noSupplyData)).toBeInTheDocument();
+    expect(screen.getByText(en.portal.unavailableData.noAnnouncements)).toBeInTheDocument();
+    expect(screen.queryByText('SYNTHETIC_DEMO')).not.toBeInTheDocument();
+
+    cleanup();
+    render(<TrackComplaintView locale="en" t={en} onTrack={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'NG-TN-2026-1001' })).not.toBeInTheDocument();
+  });
+
+  it('disables ReportProblemView submission honestly when PostgreSQL is UNCONFIGURED', () => {
+    const en = getMessages('en');
+    const onSubmit = vi.fn();
+
+    render(
+      <ReportProblemView
+        districts={[]}
+        persistenceMode="UNCONFIGURED"
+        locale="en"
+        t={en}
+        onSubmit={onSubmit}
+        onTrackReference={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(en.portal.report.dbUnavailableBannerTitle)).toBeInTheDocument();
+    const submitBtn = screen.getByRole('button', { name: en.portal.report.submitDisabledDb });
+    expect(submitBtn).toBeDisabled();
+    fireEvent.click(submitBtn);
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 });

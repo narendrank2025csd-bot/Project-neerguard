@@ -8,7 +8,14 @@ import type {
   PublicWaterOverviewDto,
 } from '../../../shared/citizen-portal.ts';
 
-export type CitizenPortalTab = 'home' | 'water_info' | 'report' | 'track' | 'announcements';
+export type CitizenPortalTab =
+  | 'home'
+  | 'explorer_3d'
+  | 'water_info'
+  | 'data_sources'
+  | 'report'
+  | 'track'
+  | 'announcements';
 
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {

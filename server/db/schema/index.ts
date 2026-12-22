@@ -1,6 +1,7 @@
 export * from './enums.ts';
 export * from './provenance.ts';
 export * from './jurisdiction.ts';
+export * from './admin-directory.ts';
 export * from './infrastructure.ts';
 export * from './infrastructure-intelligence.ts';
 export * from './identity.ts';

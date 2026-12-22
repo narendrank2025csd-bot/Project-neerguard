@@ -306,7 +306,7 @@ export const uploadDataImportSchema = z.object({
       message: 'Filename must not contain path separators.',
     }),
   districtCode: z.string().trim().min(2).max(24).optional(),
-  sourceClassification: z.enum(INFRASTRUCTURE_DATA_SOURCES).default('VERIFIED_IMPORT'),
+  sourceClassification: z.enum(INFRASTRUCTURE_DATA_SOURCES).default('IMPORTED_UNVERIFIED'),
   csvContent: z
     .string()
     .min(1, 'CSV content cannot be empty.')
@@ -416,6 +416,9 @@ export interface DataImportBatchDetailDto extends DataImportBatchSummaryDto {
 export interface DataReadinessSummaryDto {
   totalInfrastructureAssets: number;
   verifiedAssetCount: number;
+  unverifiedImportAssetCount?: number;
+  manualEntryAssetCount?: number;
+  sensorIotAssetCount?: number;
   syntheticAssetCount: number;
   liveAssetCount: number;
   mappedAssetCount: number;
@@ -431,8 +434,8 @@ export interface DataReadinessSummaryDto {
   latestVerifiedImportAt: string | null;
   latestSyntheticUpdateAt: string | null;
   scadaIntegrationStatus: 'NOT_CONNECTED';
-  persistenceMode: 'POSTGRES' | 'IN_MEMORY_DEMO';
-  readinessStatus: 'DEMONSTRATION_ONLY' | 'PARTIALLY_VERIFIED' | 'OPERATIONAL_READY';
+  persistenceMode: 'POSTGRES' | 'IN_MEMORY_DEMO' | 'UNCONFIGURED';
+  readinessStatus: 'NO_DATA' | 'DEMONSTRATION_ONLY' | 'PARTIALLY_VERIFIED' | 'OPERATIONAL_READY';
 }
 
 // --- Safe CSV Parsing & Formula-Injection-Safe Export ---
@@ -760,11 +763,11 @@ export function validateImportRow(
       rowSource && INFRASTRUCTURE_DATA_SOURCES.includes(rowSource as InfrastructureDataSource)
         ? (rowSource as InfrastructureDataSource)
         : ctx.sourceClassification;
-    if (existing?.dataSource === 'SYNTHETIC_DEMO' && finalSource === 'VERIFIED_IMPORT') {
+    if (existing?.dataSource === 'SYNTHETIC_DEMO' && finalSource !== 'SYNTHETIC_DEMO') {
       warnings.push({
         field: 'dataSource',
         code: 'SYNTHETIC_PARENT_ASSET',
-        message: 'Parent asset is SYNTHETIC_DEMO; attaching a verified inspection does not promote the asset itself.',
+        message: 'Parent asset is SYNTHETIC_DEMO; attaching a non-synthetic inspection does not promote the asset itself.',
       });
     }
 
@@ -1128,11 +1131,14 @@ export function validateImportRow(
     } else if (ctx.existingAssets.has(assetRef)) {
       isDuplicate = true;
       const existing = ctx.existingAssets.get(assetRef)!;
-      if (existing.dataSource === 'SYNTHETIC_DEMO' && ctx.sourceClassification === 'VERIFIED_IMPORT') {
+      if (
+        existing.dataSource === 'SYNTHETIC_DEMO' &&
+        ctx.sourceClassification !== 'SYNTHETIC_DEMO'
+      ) {
         errors.push({
           field: 'assetRef',
           code: 'SYNTHETIC_UPGRADE_BLOCKED',
-          message: `Asset "${assetRef}" exists as SYNTHETIC_DEMO and cannot be converted to VERIFIED_IMPORT via import.`,
+          message: `Asset "${assetRef}" exists as SYNTHETIC_DEMO and cannot be converted to ${ctx.sourceClassification} via import.`,
         });
       } else {
         errors.push({

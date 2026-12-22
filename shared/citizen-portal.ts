@@ -1,5 +1,11 @@
 import { z } from 'zod';
 import type { DataOrigin, UserRole } from './enums.ts';
+import {
+  LOCAL_BODY_TYPES,
+  URBAN_RURAL_CLASSIFICATIONS,
+  type LocalBodyType,
+  type UrbanRuralClassification,
+} from './tn-admin-directory.ts';
 
 export const COMPLAINT_CATEGORIES = [
   'WATER_LEAKAGE',
@@ -149,7 +155,17 @@ export const COMPLAINT_DEPARTMENTS: readonly ComplaintDepartmentOptionDto[] = [
 
 export const createCitizenComplaintSchema = z.object({
   category: z.enum(COMPLAINT_CATEGORIES),
+  stateCode: z.string().trim().min(2).max(8).optional(),
   districtCode: z.string().trim().min(2).max(24),
+  talukId: z.string().trim().max(64).optional(),
+  localBodyId: z.string().trim().max(64).optional(),
+  localBodyType: z.enum(LOCAL_BODY_TYPES).optional(),
+  urbanRural: z.enum(URBAN_RURAL_CLASSIFICATIONS).optional(),
+  wardId: z.string().trim().max(64).optional(),
+  wardLabel: z.string().trim().max(60).optional(),
+  localityId: z.string().trim().max(64).optional(),
+  manualLocality: z.string().trim().max(160).optional(),
+  addressLandmark: z.string().trim().max(240).optional(),
   location: z.string().trim().min(3).max(200),
   description: z.string().trim().min(10).max(1500),
   attachmentName: z.string().trim().max(180).optional(),
@@ -236,24 +252,26 @@ export type VerifyCorrectiveActionInput = z.infer<typeof verifyCorrectiveActionS
 
 // --- Public DTOs (Strictly Non-PII) ---
 
+export type CitizenPortalPersistenceMode = 'POSTGRES' | 'IN_MEMORY_DEMO' | 'UNCONFIGURED';
+
 export interface PublicDistrictWaterDto {
   code: string;
   nameEn: string;
   nameTa: string;
   utilityNameEn: string;
   utilityNameTa: string;
-  availability: WaterAvailabilityState;
-  dailySupplyMld: number;
-  targetSupplyMld: number;
-  attainmentPct: number;
-  storageIndexPct: number;
-  supplyScheduleEn: string;
-  supplyScheduleTa: string;
-  activeZones: number;
+  availability: WaterAvailabilityState | 'UNAVAILABLE';
+  dailySupplyMld: number | null;
+  targetSupplyMld: number | null;
+  attainmentPct: number | null;
+  storageIndexPct: number | null;
+  supplyScheduleEn: string | null;
+  supplyScheduleTa: string | null;
+  activeZones: number | null;
   openComplaints: number;
   advisoryEn: string | null;
   advisoryTa: string | null;
-  dataOrigin: DataOrigin;
+  dataOrigin: DataOrigin | 'SYSTEM';
 }
 
 export interface PublicAnnouncementDto {
@@ -297,9 +315,21 @@ export interface CitizenComplaintUpdateDto {
 export interface CitizenComplaintDto {
   referenceNumber: string;
   category: ComplaintCategory;
+  stateCode?: string;
   districtCode: string;
   districtNameEn: string;
   districtNameTa: string;
+  talukId?: string | null;
+  localBodyId?: string | null;
+  localBodyNameEn?: string | null;
+  localBodyNameTa?: string | null;
+  localBodyType?: LocalBodyType | null;
+  urbanRural?: UrbanRuralClassification | null;
+  wardId?: string | null;
+  wardLabel?: string | null;
+  localityId?: string | null;
+  manualLocality?: string | null;
+  addressLandmark?: string | null;
   location: string;
   description: string;
   status: ComplaintStatus;
@@ -314,10 +344,10 @@ export interface CitizenComplaintDto {
 
 export interface PublicWaterOverviewDto {
   totalDistricts: number;
-  totalZones: number;
-  totalSupplyMld: number;
-  totalTargetMld: number;
-  averageAttainmentPct: number;
+  totalZones: number | null;
+  totalSupplyMld: number | null;
+  totalTargetMld: number | null;
+  averageAttainmentPct: number | null;
   normalDistricts: number;
   limitedDistricts: number;
   alertDistricts: number;
@@ -325,7 +355,9 @@ export interface PublicWaterOverviewDto {
   openComplaints: number;
   resolvedComplaints: number;
   lastUpdatedAt: string;
-  dataOrigin: DataOrigin;
+  dataOrigin: DataOrigin | 'SYSTEM';
+  dataAvailable: boolean;
+  persistenceMode: CitizenPortalPersistenceMode;
 }
 
 export interface CitizenComplaintsSummaryDto {
@@ -415,9 +447,21 @@ export interface ComplaintAuditEventDto {
 export interface InternalComplaintDto {
   referenceNumber: string;
   category: ComplaintCategory;
+  stateCode?: string;
   districtCode: string;
   districtNameEn: string;
   districtNameTa: string;
+  talukId?: string | null;
+  localBodyId?: string | null;
+  localBodyNameEn?: string | null;
+  localBodyNameTa?: string | null;
+  localBodyType?: LocalBodyType | null;
+  urbanRural?: UrbanRuralClassification | null;
+  wardId?: string | null;
+  wardLabel?: string | null;
+  localityId?: string | null;
+  manualLocality?: string | null;
+  addressLandmark?: string | null;
   location: string;
   description: string;
   status: ComplaintStatus;

@@ -13,6 +13,7 @@ import { AppError } from '../../../middleware/error-handler.ts';
 import { createRequireApprovedUserMiddleware } from '../../../middleware/require-approved-user.ts';
 import type { AuthenticationService } from '../../../services/authentication.service.ts';
 import type { SecurityAuditRecorder } from '../../../services/permissions.service.ts';
+import type { SystemDataModeStatusDto } from '../../../../shared/api.ts';
 import type { UserApprovalService } from '../../../services/user-approval.service.ts';
 
 export function createAdminUsersRouter(deps: {
@@ -20,6 +21,7 @@ export function createAdminUsersRouter(deps: {
   authService: AuthenticationService;
   approvalService: UserApprovalService;
   auditRecorder: SecurityAuditRecorder;
+  getSystemDataMode?: () => SystemDataModeStatusDto;
 }): Router {
   const router = Router();
   const authenticate = createAuthenticateMiddleware(deps.tokenVerifier, deps.auditRecorder);
@@ -232,6 +234,32 @@ export function createAdminUsersRouter(deps: {
       } catch (error) {
         next(error);
       }
+    },
+  );
+
+  router.get(
+    '/system/data-mode',
+    requirePermission(PERMISSIONS.SETTINGS_MANAGE),
+    (req, res, next) => {
+      if (!deps.getSystemDataMode) {
+        next(
+          new AppError(
+            501,
+            'DATA_MODE_UNAVAILABLE',
+            'System data mode diagnostics are not configured for this router instance.',
+          ),
+        );
+        return;
+      }
+
+      res.status(200).json({
+        data: deps.getSystemDataMode(),
+        meta: {
+          requestId: req.requestId ?? 'unknown',
+          generatedAt: new Date().toISOString(),
+          dataOrigin: 'SYSTEM',
+        },
+      });
     },
   );
 

@@ -6,6 +6,8 @@ import { ErrorState } from '../../components/ui/ErrorState.tsx';
 import type { Messages } from '../../i18n/index.ts';
 import { AnnouncementsView } from './AnnouncementsView.tsx';
 import { CitizenHomeView } from './CitizenHomeView.tsx';
+import { GovernmentDataProvidersView } from './GovernmentDataProvidersView.tsx';
+import { Neerguard3DExplorerView } from '../explorer-3d/Neerguard3DExplorerView.tsx';
 import { ReportProblemView } from './ReportProblemView.tsx';
 import { TrackComplaintView } from './TrackComplaintView.tsx';
 import { useCitizenPortal, type CitizenPortalTab } from './useCitizenPortal.ts';
@@ -33,15 +35,28 @@ export function CitizenPortalShell({
   const pt = t.portal;
   const [activeTab, setActiveTab] = useState<CitizenPortalTab>('home');
   const [trackedRef, setTrackedRef] = useState('');
+  const [focusedDistrictCode, setFocusedDistrictCode] = useState<string | null>(null);
   const portal = useCitizenPortal();
 
   const navItems: Array<{ id: CitizenPortalTab; label: string }> = [
     { id: 'home', label: pt.nav.home },
+    { id: 'explorer_3d', label: pt.nav.explorer3d },
     { id: 'water_info', label: pt.nav.waterInfo },
+    { id: 'data_sources', label: pt.nav.dataSources },
     { id: 'report', label: pt.nav.report },
     { id: 'track', label: pt.nav.track },
     { id: 'announcements', label: pt.nav.announcements },
   ];
+
+  const handleOpenDistrictProfile = (districtCode: string) => {
+    setFocusedDistrictCode(districtCode);
+    setActiveTab('water_info');
+  };
+
+  const handleViewDistrictOnMap = (districtCode: string) => {
+    setFocusedDistrictCode(districtCode);
+    setActiveTab('explorer_3d');
+  };
 
   const handleTrackReference = (reference: string) => {
     setTrackedRef(reference);
@@ -122,14 +137,31 @@ export function CitizenPortalShell({
         </nav>
       </header>
 
-      {/* Transparent demo disclosure & language switcher below header */}
-      <div className="border-b border-provenance-border bg-provenance-bg px-4 py-2 text-provenance-ink sm:px-6">
+      {/* Conditional provenance / data-mode banner below header */}
+      <div
+        className={`border-b px-4 py-2 sm:px-6 ${
+          portal.overview?.persistenceMode === 'IN_MEMORY_DEMO'
+            ? 'border-provenance-border bg-provenance-bg text-provenance-ink'
+            : 'border-border-default bg-surface-subtle text-ink-secondary'
+        }`}
+      >
         <div className="mx-auto flex max-w-[var(--ng-content-max-width)] flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-xs">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>
-              <strong className="font-semibold">{pt.demoBanner.title}:</strong>{' '}
-              {pt.demoBanner.body}
+              <strong className="font-semibold">
+                {portal.overview?.persistenceMode === 'IN_MEMORY_DEMO'
+                  ? pt.demoBanner.title
+                  : portal.overview?.persistenceMode === 'POSTGRES'
+                    ? pt.liveBanner.title
+                    : pt.unavailableBanner.title}
+                :
+              </strong>{' '}
+              {portal.overview?.persistenceMode === 'IN_MEMORY_DEMO'
+                ? pt.demoBanner.body
+                : portal.overview?.persistenceMode === 'POSTGRES'
+                  ? pt.liveBanner.body
+                  : pt.unavailableBanner.body}
             </span>
           </div>
           <LanguageSwitcher locale={locale} onChange={onLocaleChange} t={t} />
@@ -158,16 +190,30 @@ export function CitizenPortalShell({
             t={t}
             onNavigate={setActiveTab}
           />
+        ) : activeTab === 'explorer_3d' ? (
+          <Neerguard3DExplorerView
+            locale={locale}
+            t={t}
+            initialDistrictCode={focusedDistrictCode}
+            onOpenReport={() => setActiveTab('report')}
+            onOpenDistrictProfile={handleOpenDistrictProfile}
+          />
         ) : activeTab === 'water_info' ? (
           <WaterInfoView
             districts={portal.districts}
             loading={portal.loading}
             locale={locale}
             t={t}
+            initialDistrictCode={focusedDistrictCode}
+            onViewDistrictOnMap={handleViewDistrictOnMap}
+            onReportIssue={() => setActiveTab('report')}
           />
+        ) : activeTab === 'data_sources' ? (
+          <GovernmentDataProvidersView locale={locale} t={t} />
         ) : activeTab === 'report' ? (
           <ReportProblemView
             districts={portal.districts}
+            persistenceMode={portal.overview?.persistenceMode}
             locale={locale}
             t={t}
             onSubmit={portal.submitComplaint}
@@ -176,6 +222,7 @@ export function CitizenPortalShell({
         ) : activeTab === 'track' ? (
           <TrackComplaintView
             initialReference={trackedRef}
+            demoMode={portal.overview?.persistenceMode === 'IN_MEMORY_DEMO'}
             locale={locale}
             t={t}
             onTrack={portal.trackComplaint}

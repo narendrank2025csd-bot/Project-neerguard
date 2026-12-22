@@ -97,7 +97,15 @@ export function InfrastructureIntelligenceView({
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl font-semibold text-civic-navy">{it.title}</h1>
             {overview ? (
-              <Badge tone={overview.persistenceMode === 'POSTGRES' ? 'success' : 'provenance'}>
+              <Badge
+                tone={
+                  overview.persistenceMode === 'POSTGRES'
+                    ? 'success'
+                    : overview.persistenceMode === 'IN_MEMORY_DEMO'
+                      ? 'provenance'
+                      : 'warning'
+                }
+              >
                 {overview.persistenceMode}
               </Badge>
             ) : null}

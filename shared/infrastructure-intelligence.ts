@@ -1,5 +1,12 @@
 import { z } from 'zod';
-import type { UserRole } from './enums.ts';
+import {
+  OBSERVATION_METHODS,
+  UNIFIED_DATA_ORIGINS,
+  VERIFICATION_STATUSES,
+  type ObservationMethod,
+  type UserRole,
+  type VerificationStatus,
+} from './enums.ts';
 
 /**
  * Stage 13 Water Infrastructure Intelligence shared contracts, validation schemas,
@@ -50,11 +57,7 @@ export const INFRASTRUCTURE_MAINTENANCE_STATUSES = [
 
 export type InfrastructureMaintenanceStatus = (typeof INFRASTRUCTURE_MAINTENANCE_STATUSES)[number];
 
-export const INFRASTRUCTURE_DATA_SOURCES = [
-  'SYNTHETIC_DEMO',
-  'VERIFIED_IMPORT',
-  'LIVE_OPERATIONAL',
-] as const;
+export const INFRASTRUCTURE_DATA_SOURCES = UNIFIED_DATA_ORIGINS;
 
 export type InfrastructureDataSource = (typeof INFRASTRUCTURE_DATA_SOURCES)[number];
 
@@ -214,7 +217,7 @@ export const createInfrastructureAssetSchema = z
     installationDate: z.string().trim().max(20).nullable().optional(),
     capacityValue: z.number().finite().positive().max(10000000).nullable().optional(),
     capacityUnit: z.enum(CAPACITY_UNITS).nullable().optional(),
-    dataSource: z.enum(INFRASTRUCTURE_DATA_SOURCES).default('VERIFIED_IMPORT'),
+    dataSource: z.enum(INFRASTRUCTURE_DATA_SOURCES).default('IMPORTED_UNVERIFIED'),
     technicalSpecs: technicalSpecsSchema.nullable().optional(),
   })
   .superRefine(validateCategorySpecificFields);
@@ -295,6 +298,10 @@ export const recordReservoirObservationSchema = z.object({
   outflowMld: z.number().finite().nonnegative().max(100000).nullable().optional(),
   dataQuality: z.enum(RESERVOIR_DATA_QUALITIES),
   dataSource: z.enum(INFRASTRUCTURE_DATA_SOURCES).optional(),
+  sourceId: z.string().trim().max(80).nullable().optional(),
+  sourceName: z.string().trim().max(160).nullable().optional(),
+  observationMethod: z.enum(OBSERVATION_METHODS).optional(),
+  verificationStatus: z.enum(VERIFICATION_STATUSES).optional(),
 });
 
 export type RecordReservoirObservationInput = z.infer<typeof recordReservoirObservationSchema>;
@@ -363,6 +370,11 @@ export interface ReservoirObservationDto {
   dataQuality: ReservoirDataQuality;
   dataSource: InfrastructureDataSource;
   recordedByUserId: string;
+  sourceId?: string | null;
+  sourceName?: string | null;
+  observationMethod?: ObservationMethod;
+  ingestedAt?: string;
+  verificationStatus?: VerificationStatus;
 }
 
 export interface InfrastructureStatusHistoryDto {
@@ -455,15 +467,15 @@ export interface InfrastructureOverviewDto {
   underMaintenanceCount: number;
   decommissionedCount: number;
   reservoirCount: number;
-  totalReservoirCapacityMcm: number;
-  totalReservoirStoredMcm: number;
+  totalReservoirCapacityMcm: number | null;
+  totalReservoirStoredMcm: number | null;
   averageReservoirStoragePct: number | null;
   treatmentPlantCount: number;
   pumpingStationCount: number;
   linkedComplaintsCount: number;
   linkedLeakageCount: number;
   hasSyntheticData: boolean;
-  persistenceMode: 'POSTGRES' | 'IN_MEMORY_DEMO';
+  persistenceMode: 'POSTGRES' | 'IN_MEMORY_DEMO' | 'UNCONFIGURED';
   lastUpdatedAt: string;
 }
 

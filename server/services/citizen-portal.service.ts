@@ -40,6 +40,10 @@ import {
 } from '../db/repositories/complaints.repository.ts';
 import { SEED_DISTRICTS } from '../db/seed/districts.ts';
 import { AppError } from '../middleware/error-handler.ts';
+import {
+  findLocalBodyById,
+  validateLocationHierarchy,
+} from '../../shared/tn-admin-directory.ts';
 
 interface DistrictCatalogEntry {
   code: string;
@@ -67,6 +71,10 @@ export interface ComplaintActor {
 
 function getSeedDistrictId(code: string): string {
   return SEED_DISTRICTS.find((d) => d.code === code)?.id ?? code;
+}
+
+function resolveSeedDistrictIdOrNull(code: string): string | null {
+  return SEED_DISTRICTS.find((d) => d.code === code)?.id ?? null;
 }
 
 /**
@@ -743,8 +751,18 @@ export class CitizenPortalService {
     this.repository = repository ?? createInMemoryComplaintRepository(createSeedComplaints());
   }
 
-  getPersistenceMode(): 'POSTGRES' | 'IN_MEMORY_DEMO' {
+  getPersistenceMode(): 'POSTGRES' | 'IN_MEMORY_DEMO' | 'UNCONFIGURED' {
     return this.repository.mode;
+  }
+
+  getPublicDataOrigin(): 'SYNTHETIC_DEMO' | 'MANUAL_ENTRY' | 'SYSTEM' {
+    if (this.repository.mode === 'IN_MEMORY_DEMO') return 'SYNTHETIC_DEMO';
+    if (this.repository.mode === 'POSTGRES') return 'MANUAL_ENTRY';
+    return 'SYSTEM';
+  }
+
+  private isDemoMode(): boolean {
+    return this.repository.mode === 'IN_MEMORY_DEMO';
   }
 
   private getDefaultDataOrigin(): 'MANUAL_ENTRY' | 'SYNTHETIC_DEMO' {
@@ -756,7 +774,7 @@ export class CitizenPortalService {
       return true;
     }
     return (
-      scope.districtIds.includes(record.districtId) ||
+      (record.districtId !== null && scope.districtIds.includes(record.districtId)) ||
       scope.districtIds.includes(record.districtCode)
     );
   }
@@ -770,12 +788,25 @@ export class CitizenPortalService {
   }
 
   private toPublicDto(record: StoredComplaintRecord): CitizenComplaintDto {
+    const localBody = record.localBodyId ? findLocalBodyById(record.localBodyId) : null;
     return {
       referenceNumber: record.referenceNumber,
       category: record.category,
+      stateCode: record.stateCode ?? 'TN',
       districtCode: record.districtCode,
       districtNameEn: record.districtNameEn,
       districtNameTa: record.districtNameTa,
+      talukId: record.subdivisionId ?? null,
+      localBodyId: record.localBodyId ?? null,
+      localBodyNameEn: localBody?.nameEn ?? null,
+      localBodyNameTa: localBody?.nameTa ?? null,
+      localBodyType: record.localBodyType ?? null,
+      urbanRural: record.urbanRural ?? null,
+      wardId: record.wardId ?? null,
+      wardLabel: record.wardLabel ?? null,
+      localityId: record.localityId ?? null,
+      manualLocality: record.manualLocality ?? null,
+      addressLandmark: record.addressLandmark ?? null,
       location: record.location,
       description: record.description,
       status: record.status,
@@ -800,12 +831,25 @@ export class CitizenPortalService {
   }
 
   private toInternalDto(record: StoredComplaintRecord, nowMs = Date.now()): InternalComplaintDto {
+    const localBody = record.localBodyId ? findLocalBodyById(record.localBodyId) : null;
     return {
       referenceNumber: record.referenceNumber,
       category: record.category,
+      stateCode: record.stateCode ?? 'TN',
       districtCode: record.districtCode,
       districtNameEn: record.districtNameEn,
       districtNameTa: record.districtNameTa,
+      talukId: record.subdivisionId ?? null,
+      localBodyId: record.localBodyId ?? null,
+      localBodyNameEn: localBody?.nameEn ?? null,
+      localBodyNameTa: localBody?.nameTa ?? null,
+      localBodyType: record.localBodyType ?? null,
+      urbanRural: record.urbanRural ?? null,
+      wardId: record.wardId ?? null,
+      wardLabel: record.wardLabel ?? null,
+      localityId: record.localityId ?? null,
+      manualLocality: record.manualLocality ?? null,
+      addressLandmark: record.addressLandmark ?? null,
       location: record.location,
       description: record.description,
       status: record.status,
@@ -871,6 +915,11 @@ export class CitizenPortalService {
     availability?: WaterAvailabilityState;
     search?: string;
   }): Promise<PublicDistrictWaterDto[]> {
+    // Fail-closed mode: never emit hardcoded district figures or demo schedules.
+    if (this.repository.mode === 'UNCONFIGURED') {
+      return [];
+    }
+
     const complaints = await this.repository.listAll();
     const searchLower = filters?.search?.trim().toLowerCase() ?? '';
     const openByDistrict = new Map<string, number>();
@@ -880,35 +929,72 @@ export class CitizenPortalService {
       }
     }
 
+    const isDemo = this.isDemoMode();
+
     return DISTRICT_CATALOG.filter((d) => {
-      if (filters?.availability && d.availability !== filters.availability) return false;
+      const effectiveAvailability: WaterAvailabilityState | 'UNAVAILABLE' = isDemo
+        ? d.availability
+        : 'UNAVAILABLE';
+      if (filters?.availability && effectiveAvailability !== filters.availability) return false;
       if (searchLower) {
         const hay = `${d.code} ${d.nameEn} ${d.nameTa} ${d.utilityNameEn}`.toLowerCase();
         if (!hay.includes(searchLower)) return false;
       }
       return true;
-    }).map((d) => ({
-      code: d.code,
-      nameEn: d.nameEn,
-      nameTa: d.nameTa,
-      utilityNameEn: d.utilityNameEn,
-      utilityNameTa: d.utilityNameTa,
-      availability: d.availability,
-      dailySupplyMld: d.dailySupplyMld,
-      targetSupplyMld: d.targetSupplyMld,
-      attainmentPct: Math.round((d.dailySupplyMld / d.targetSupplyMld) * 1000) / 10,
-      storageIndexPct: d.storageIndexPct,
-      supplyScheduleEn: d.supplyScheduleEn,
-      supplyScheduleTa: d.supplyScheduleTa,
-      activeZones: d.activeZones,
-      openComplaints: openByDistrict.get(d.code) ?? 0,
-      advisoryEn: d.advisoryEn,
-      advisoryTa: d.advisoryTa,
-      dataOrigin: 'SYNTHETIC_DEMO',
-    }));
+    }).map((d) => {
+      // Only explicit IN_MEMORY_DEMO mode may return schematic demonstration metrics.
+      // Live POSTGRES mode returns real complaint counts alongside honest null measurements
+      // until verified district supply/storage/schedule feeds are populated.
+      if (!isDemo) {
+        return {
+          code: d.code,
+          nameEn: d.nameEn,
+          nameTa: d.nameTa,
+          utilityNameEn: d.utilityNameEn,
+          utilityNameTa: d.utilityNameTa,
+          availability: 'UNAVAILABLE',
+          dailySupplyMld: null,
+          targetSupplyMld: null,
+          attainmentPct: null,
+          storageIndexPct: null,
+          supplyScheduleEn: null,
+          supplyScheduleTa: null,
+          activeZones: null,
+          openComplaints: openByDistrict.get(d.code) ?? 0,
+          advisoryEn: null,
+          advisoryTa: null,
+          dataOrigin: 'SYSTEM',
+        };
+      }
+
+      return {
+        code: d.code,
+        nameEn: d.nameEn,
+        nameTa: d.nameTa,
+        utilityNameEn: d.utilityNameEn,
+        utilityNameTa: d.utilityNameTa,
+        availability: d.availability,
+        dailySupplyMld: d.dailySupplyMld,
+        targetSupplyMld: d.targetSupplyMld,
+        attainmentPct: Math.round((d.dailySupplyMld / d.targetSupplyMld) * 1000) / 10,
+        storageIndexPct: d.storageIndexPct,
+        supplyScheduleEn: d.supplyScheduleEn,
+        supplyScheduleTa: d.supplyScheduleTa,
+        activeZones: d.activeZones,
+        openComplaints: openByDistrict.get(d.code) ?? 0,
+        advisoryEn: d.advisoryEn,
+        advisoryTa: d.advisoryTa,
+        dataOrigin: 'SYNTHETIC_DEMO',
+      };
+    });
   }
 
   getAnnouncements(category?: AnnouncementCategory): PublicAnnouncementDto[] {
+    // Only explicit IN_MEMORY_DEMO mode may serve seeded announcements.
+    // Verified persistent announcement storage is not yet populated in PostgreSQL.
+    if (!this.isDemoMode()) {
+      return [];
+    }
     const list = category
       ? ANNOUNCEMENTS_SEED.filter((a) => a.category === category)
       : [...ANNOUNCEMENTS_SEED];
@@ -916,20 +1002,62 @@ export class CitizenPortalService {
   }
 
   async getOverview(): Promise<PublicWaterOverviewDto> {
+    if (this.repository.mode === 'UNCONFIGURED') {
+      return {
+        totalDistricts: 0,
+        totalZones: null,
+        totalSupplyMld: null,
+        totalTargetMld: null,
+        averageAttainmentPct: null,
+        normalDistricts: 0,
+        limitedDistricts: 0,
+        alertDistricts: 0,
+        activeAnnouncements: 0,
+        openComplaints: 0,
+        resolvedComplaints: 0,
+        lastUpdatedAt: new Date().toISOString(),
+        dataOrigin: 'SYSTEM',
+        dataAvailable: false,
+        persistenceMode: 'UNCONFIGURED',
+      };
+    }
+
     const [districts, complaints] = await Promise.all([
       this.getDistricts(),
       this.repository.listAll(),
     ]);
-    const totalSupplyMld = districts.reduce((sum, d) => sum + d.dailySupplyMld, 0);
-    const totalTargetMld = districts.reduce((sum, d) => sum + d.targetSupplyMld, 0);
     const openComplaints = complaints.filter(
       (c) => c.status !== 'RESOLVED' && !isComplaintTerminal(c.status),
     ).length;
     const resolvedComplaints = complaints.length - openComplaints;
+    const isDemo = this.isDemoMode();
+
+    if (!isDemo) {
+      return {
+        totalDistricts: districts.length,
+        totalZones: null,
+        totalSupplyMld: null,
+        totalTargetMld: null,
+        averageAttainmentPct: null,
+        normalDistricts: 0,
+        limitedDistricts: 0,
+        alertDistricts: 0,
+        activeAnnouncements: 0,
+        openComplaints,
+        resolvedComplaints,
+        lastUpdatedAt: new Date().toISOString(),
+        dataOrigin: 'MANUAL_ENTRY',
+        dataAvailable: false,
+        persistenceMode: 'POSTGRES',
+      };
+    }
+
+    const totalSupplyMld = districts.reduce((sum, d) => sum + (d.dailySupplyMld ?? 0), 0);
+    const totalTargetMld = districts.reduce((sum, d) => sum + (d.targetSupplyMld ?? 0), 0);
 
     return {
       totalDistricts: districts.length,
-      totalZones: districts.reduce((sum, d) => sum + d.activeZones, 0),
+      totalZones: districts.reduce((sum, d) => sum + (d.activeZones ?? 0), 0),
       totalSupplyMld,
       totalTargetMld,
       averageAttainmentPct:
@@ -942,27 +1070,60 @@ export class CitizenPortalService {
       resolvedComplaints,
       lastUpdatedAt: new Date().toISOString(),
       dataOrigin: 'SYNTHETIC_DEMO',
+      dataAvailable: true,
+      persistenceMode: 'IN_MEMORY_DEMO',
     };
   }
 
   async submitComplaint(input: CreateCitizenComplaintInput): Promise<CitizenComplaintDto> {
-    const district = DISTRICT_CATALOG.find((d) => d.code === input.districtCode);
-    if (!district) {
-      throw new Error(`UNKNOWN_DISTRICT:${input.districtCode}`);
+    const validated = validateLocationHierarchy({
+      stateCode: input.stateCode,
+      districtCode: input.districtCode,
+      talukId: input.talukId,
+      localBodyId: input.localBodyId,
+      localBodyType: input.localBodyType,
+      urbanRural: input.urbanRural,
+      wardId: input.wardId,
+      localityId: input.localityId,
+    });
+    if (!validated.valid) {
+      throw new AppError(400, validated.code, validated.message);
     }
+
+    const demoCatalogEntry = DISTRICT_CATALOG.find((d) => d.code === validated.district.code);
+    const assignedDepartmentEn = validated.localBody
+      ? `${validated.localBody.nameEn} — Water Intake Desk`
+      : demoCatalogEntry
+        ? `${demoCatalogEntry.utilityNameEn} — Intake Desk`
+        : `${validated.district.nameEn} District Water Cell — Intake Desk`;
+    const assignedDepartmentTa = validated.localBody
+      ? `${validated.localBody.nameTa} — குடிநீர் வரவேற்புப் பிரிவு`
+      : demoCatalogEntry
+        ? `${demoCatalogEntry.utilityNameTa} — வரவேற்புப் பிரிவு`
+        : `${validated.district.nameTa} மாவட்ட குடிநீர் பிரிவு — வரவேற்பு`;
 
     const nowIso = new Date().toISOString();
     const created = await this.repository.create({
       category: input.category,
-      districtId: district.districtId,
-      districtCode: district.code,
-      districtNameEn: district.nameEn,
-      districtNameTa: district.nameTa,
+      districtId: resolveSeedDistrictIdOrNull(validated.district.code),
+      districtCode: validated.district.code,
+      districtNameEn: validated.district.nameEn,
+      districtNameTa: validated.district.nameTa,
+      stateCode: validated.stateCode,
+      subdivisionId: validated.subdivision?.id ?? null,
+      localBodyId: validated.localBody?.id ?? null,
+      localBodyType: validated.localBodyType,
+      urbanRural: validated.urbanRural,
+      wardId: validated.ward?.id ?? null,
+      wardLabel: input.wardLabel?.trim() || null,
+      localityId: validated.locality?.id ?? null,
+      manualLocality: input.manualLocality?.trim() || null,
+      addressLandmark: input.addressLandmark?.trim() || null,
       location: input.location,
       description: input.description,
       priority: defaultPriorityForCategory(input.category),
-      assignedDepartmentEn: `${district.utilityNameEn} — Intake Desk`,
-      assignedDepartmentTa: `${district.utilityNameTa} — வரவேற்புப் பிரிவு`,
+      assignedDepartmentEn,
+      assignedDepartmentTa,
       dueAt: computeDefaultDueAt(nowIso, input.category),
       attachmentName: input.attachmentName ?? null,
       attachmentMimeType: input.attachmentMimeType ?? null,

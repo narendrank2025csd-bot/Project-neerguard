@@ -72,14 +72,19 @@ export function createInfrastructureIntelligenceRouter(deps: {
       next();
     };
 
-  const makeMeta = (req: Request) => ({
-    requestId: req.requestId ?? 'unknown',
-    generatedAt: new Date().toISOString(),
-    dataOrigin:
-      deps.infrastructureService.getPersistenceMode() === 'POSTGRES'
-        ? ('IMPORTED_OPERATIONAL' as const)
-        : ('SYNTHETIC_DEMO' as const),
-  });
+  const makeMeta = (req: Request) => {
+    const mode = deps.infrastructureService.getPersistenceMode();
+    return {
+      requestId: req.requestId ?? 'unknown',
+      generatedAt: new Date().toISOString(),
+      dataOrigin:
+        mode === 'POSTGRES'
+          ? ('IMPORTED_OPERATIONAL' as const)
+          : mode === 'IN_MEMORY_DEMO'
+            ? ('SYNTHETIC_DEMO' as const)
+            : ('SYSTEM' as const),
+    };
+  };
 
   const getActor = (req: Request) => ({
     userId: req.currentUser!.id,

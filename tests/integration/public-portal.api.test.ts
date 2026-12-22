@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createApiApp } from '../../server/app.ts';
 import { loadEnv } from '../../server/config/env.ts';
 
-function createTestApp() {
+function createTestApp(overrides: Record<string, string> = {}) {
   const env = loadEnv({
     NODE_ENV: 'test',
     PORT: '3000',
@@ -13,9 +13,69 @@ function createTestApp() {
     SQL_USER: '',
     FIREBASE_PROJECT_ID: '',
     GEMINI_API_KEY: '',
+    ENABLE_IN_MEMORY_DEMO: 'true',
+    ...overrides,
   });
   return createApiApp(env);
 }
+
+describe('Stage 15A fail-closed synthetic data isolation', () => {
+  it('defaults to fail-closed with zero fabricated supply, announcements, or seeded complaints', async () => {
+    const app = createTestApp({ ENABLE_IN_MEMORY_DEMO: 'false' });
+
+    const overviewRes = await request(app).get('/api/v1/public/overview');
+    expect(overviewRes.status).toBe(200);
+    expect(overviewRes.body.meta.dataOrigin).toBe('SYSTEM');
+    expect(overviewRes.body.data.persistenceMode).toBe('UNCONFIGURED');
+    expect(overviewRes.body.data.dataAvailable).toBe(false);
+    expect(overviewRes.body.data.totalDistricts).toBe(0);
+    expect(overviewRes.body.data.totalSupplyMld).toBeNull();
+    expect(overviewRes.body.data.totalTargetMld).toBeNull();
+    expect(overviewRes.body.data.averageAttainmentPct).toBeNull();
+    expect(overviewRes.body.data.activeAnnouncements).toBe(0);
+    expect(overviewRes.body.data.openComplaints).toBe(0);
+
+    const districtsRes = await request(app).get('/api/v1/public/districts');
+    expect(districtsRes.status).toBe(200);
+    expect(districtsRes.body.meta.dataOrigin).toBe('SYSTEM');
+    expect(districtsRes.body.data).toEqual([]);
+
+    const annRes = await request(app).get('/api/v1/public/announcements');
+    expect(annRes.status).toBe(200);
+    expect(annRes.body.meta.dataOrigin).toBe('SYSTEM');
+    expect(annRes.body.data).toEqual([]);
+
+    const submitRes = await request(app).post('/api/v1/public/complaints').send({
+      category: 'WATER_LEAKAGE',
+      districtCode: 'TN-CHE',
+      location: 'Adyar Main Road',
+      description: 'Testing fail-closed persistence when PostgreSQL is unconfigured.',
+    });
+    expect(submitRes.status).toBe(503);
+    expect(submitRes.body.error.code).toBe('DATABASE_NOT_CONFIGURED');
+
+    const trackRes = await request(app).get('/api/v1/public/complaints/NG-TN-2026-1001');
+    expect(trackRes.status).toBe(503);
+    expect(trackRes.body.error.code).toBe('DATABASE_NOT_CONFIGURED');
+  });
+
+  it('never enables in-memory demonstration mode when NODE_ENV=production', async () => {
+    const app = createTestApp({
+      NODE_ENV: 'production',
+      ENABLE_IN_MEMORY_DEMO: 'true',
+    });
+
+    const archRes = await request(app).get('/api/v1/meta/architecture');
+    expect(archRes.status).toBe(200);
+    expect(archRes.body.data.capabilities.dataMode).toBe('UNCONFIGURED_FAIL_CLOSED');
+    expect(archRes.body.data.capabilities.inMemoryDemoEnabled).toBe(false);
+
+    const overviewRes = await request(app).get('/api/v1/public/overview');
+    expect(overviewRes.status).toBe(200);
+    expect(overviewRes.body.data.persistenceMode).toBe('UNCONFIGURED');
+    expect(overviewRes.body.data.totalSupplyMld).toBeNull();
+  });
+});
 
 describe('/api/v1/public citizen portal API', () => {
   it('GET /api/v1/public/overview returns aggregate water summary tagged SYNTHETIC_DEMO', async () => {
@@ -135,7 +195,7 @@ describe('/api/v1/public citizen portal API', () => {
       description: 'Very low morning pressure reported across multiple adjacent streets.',
     });
     expect(unknownDistRes.status).toBe(400);
-    expect(unknownDistRes.body.error.code).toBe('VALIDATION_ERROR');
+    expect(unknownDistRes.body.error.code).toBe('UNKNOWN_DISTRICT');
   });
 
   it('GET /api/v1/public/complaints/summary matches summary route and excludes PII', async () => {
@@ -174,3 +234,124 @@ describe('/api/v1/public citizen portal API', () => {
     expect(seededRes.body.data.referenceNumber).toBe('NG-TN-2026-1001');
   });
 });
+
+describe('Stage 15B — Public Tamil Nadu location directory & hierarchy validation API', () => {
+  it('serves all 38 districts, verified local bodies, coverage gaps, and bilingual search', async () => {
+    const app = createTestApp({ ENABLE_IN_MEMORY_DEMO: 'false' });
+
+    // Location directory works cleanly even when PostgreSQL is unconfigured
+    const distRes = await request(app).get('/api/v1/public/locations/districts');
+    expect(distRes.status).toBe(200);
+    expect(distRes.body.data).toHaveLength(38);
+
+    const searchRes = await request(app).get('/api/v1/public/locations/districts?search=mayila');
+    expect(searchRes.status).toBe(200);
+    expect(searchRes.body.data[0].code).toBe('TN-MYD');
+
+    const cheBodies = await request(app).get(
+      '/api/v1/public/locations/districts/TN-CHE/local-bodies',
+    );
+    expect(cheBodies.status).toBe(200);
+    expect(cheBodies.body.data).toHaveLength(1);
+    expect(cheBodies.body.data[0].id).toBe('TN-CORP-CHE');
+    expect(cheBodies.body.data[0].urbanRural).toBe('URBAN');
+
+    const cbeRural = await request(app).get(
+      '/api/v1/public/locations/districts/TN-CBE/local-bodies?urbanRural=RURAL',
+    );
+    expect(cbeRural.status).toBe(200);
+    expect(cbeRural.body.data).toHaveLength(1);
+    expect(cbeRural.body.data[0].id).toBe('TN-DP-CBE');
+
+    const unknownDist = await request(app).get(
+      '/api/v1/public/locations/districts/TN-ZZZ/local-bodies',
+    );
+    expect(unknownDist.status).toBe(404);
+    expect(unknownDist.body.error.code).toBe('UNKNOWN_DISTRICT');
+
+    const coverageRes = await request(app).get('/api/v1/public/locations/coverage');
+    expect(coverageRes.status).toBe(200);
+    expect(coverageRes.body.data.totalVerifiedLocalBodies).toBe(62);
+    expect(coverageRes.body.data.missingCoverageSummary.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('accepts complaints for any of the 38 districts with optional manual locality and rejects mismatched local bodies', async () => {
+    const app = createTestApp({ ENABLE_IN_MEMORY_DEMO: 'true' });
+
+    const okRes = await request(app).post('/api/v1/public/complaints').send({
+      category: 'WATER_LEAKAGE',
+      districtCode: 'TN-MYD',
+      localBodyId: 'TN-DP-MYD',
+      localBodyType: 'DISTRICT_PANCHAYAT',
+      urbanRural: 'RURAL',
+      manualLocality: 'Sirkazhi Rural Cluster',
+      location: 'Main Road near overhead tank',
+      description: 'Continuous seepage from feeder valve observed since early morning.',
+    });
+    expect(okRes.status).toBe(201);
+    expect(okRes.body.data.districtCode).toBe('TN-MYD');
+    expect(okRes.body.data.localBodyId).toBe('TN-DP-MYD');
+    expect(okRes.body.data.urbanRural).toBe('RURAL');
+    expect(okRes.body.data.manualLocality).toBe('Sirkazhi Rural Cluster');
+
+    const mismatchRes = await request(app).post('/api/v1/public/complaints').send({
+      category: 'LOW_PRESSURE',
+      districtCode: 'TN-MDU',
+      localBodyId: 'TN-CORP-CHE',
+      location: 'Anna Nagar Main Road',
+      description: 'Very low pressure across entire street during morning supply window.',
+    });
+    expect(mismatchRes.status).toBe(400);
+    expect(mismatchRes.body.error.code).toBe('LOCAL_BODY_DISTRICT_MISMATCH');
+  });
+
+  it('rejects complaint writes with 503 when PostgreSQL is unconfigured without falling back to in-memory', async () => {
+    const app = createTestApp({ ENABLE_IN_MEMORY_DEMO: 'false' });
+    const res = await request(app).post('/api/v1/public/complaints').send({
+      category: 'PIPE_DAMAGE',
+      districtCode: 'TN-ARI',
+      location: 'Bus Stand Junction',
+      description: 'Exposed distribution pipe leaking onto public road near junction.',
+    });
+    expect(res.status).toBe(503);
+    expect(res.body.error.code).toBe('DATABASE_NOT_CONFIGURED');
+  });
+});
+
+describe('Stage 15D GET /api/v1/public/explorer', () => {
+  it('returns 38 districts, honest layer inventory, and zero synthetic markers when unconfigured', async () => {
+    const app = createTestApp({ ENABLE_IN_MEMORY_DEMO: 'false' });
+    const res = await request(app).get('/api/v1/public/explorer');
+
+    expect(res.status).toBe(200);
+    expect(res.body.meta.dataOrigin).toBe('SYSTEM');
+    expect(res.body.data.persistenceMode).toBe('UNCONFIGURED');
+    expect(res.body.data.totalDistricts).toBe(38);
+    expect(res.body.data.districts).toHaveLength(38);
+    expect(res.body.data.infrastructureMarkers).toEqual([]);
+    expect(res.body.data.mappedInfrastructureCount).toBe(0);
+    expect(res.body.data.syntheticMarkersIncluded).toBe(false);
+    expect(res.body.data.notice.code).toBe('OPEN_BASEMAP_ONLY_DB_UNCONFIGURED');
+    expect(res.body.data.requiredAttributions.join(' ')).toContain('OpenFreeMap');
+  });
+
+  it('clearly tags SYNTHETIC_DEMO markers when non-production demo mode is explicitly enabled', async () => {
+    const app = createTestApp({ ENABLE_IN_MEMORY_DEMO: 'true' });
+    const res = await request(app).get('/api/v1/public/explorer');
+
+    expect(res.status).toBe(200);
+    expect(res.body.meta.dataOrigin).toBe('SYNTHETIC_DEMO');
+    expect(res.body.data.persistenceMode).toBe('IN_MEMORY_DEMO');
+    expect(res.body.data.syntheticMarkersIncluded).toBe(true);
+    expect(res.body.data.infrastructureMarkers.length).toBeGreaterThan(0);
+    expect(res.body.data.notice.code).toBe('DEMO_MARKERS_INCLUDED');
+    for (const marker of res.body.data.infrastructureMarkers) {
+      expect(marker.isSyntheticDemo).toBe(true);
+      expect(marker.dataSource).toBe('SYNTHETIC_DEMO');
+      expect(Number.isFinite(marker.lat)).toBe(true);
+      expect(Number.isFinite(marker.lng)).toBe(true);
+    }
+  });
+});
+
+

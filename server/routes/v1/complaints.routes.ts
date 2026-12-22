@@ -72,10 +72,7 @@ export function createComplaintsOpsRouter(deps: {
   const makeMeta = (req: Request) => ({
     requestId: req.requestId ?? 'unknown',
     generatedAt: new Date().toISOString(),
-    dataOrigin:
-      deps.citizenPortalService.getPersistenceMode() === 'POSTGRES'
-        ? ('MANUAL_ENTRY' as const)
-        : ('SYNTHETIC_DEMO' as const),
+    dataOrigin: deps.citizenPortalService.getPublicDataOrigin(),
   });
 
   const requireAnyPermission =

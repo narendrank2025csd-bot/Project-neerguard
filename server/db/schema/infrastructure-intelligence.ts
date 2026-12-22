@@ -23,6 +23,10 @@ import {
   RESERVOIR_DATA_QUALITIES,
   type InfrastructureTechnicalSpecs,
 } from '../../../shared/infrastructure-intelligence.ts';
+import {
+  OBSERVATION_METHODS,
+  VERIFICATION_STATUSES,
+} from '../../../shared/enums.ts';
 import { userRoleEnum } from './enums.ts';
 import { infrastructureAssets } from './infrastructure.ts';
 import { districts } from './jurisdiction.ts';
@@ -47,6 +51,8 @@ export const infraMaintenanceTypeEnum = pgEnum('infra_maintenance_type', [
 export const infraDataSourceEnum = pgEnum('infra_data_source', INFRASTRUCTURE_DATA_SOURCES);
 export const reservoirDataQualityEnum = pgEnum('reservoir_data_quality', RESERVOIR_DATA_QUALITIES);
 export const infraIncidentLinkTypeEnum = pgEnum('infra_incident_link_type', INCIDENT_LINK_TYPES);
+export const verificationStatusEnum = pgEnum('verification_status', VERIFICATION_STATUSES);
+export const observationMethodEnum = pgEnum('observation_method', OBSERVATION_METHODS);
 
 export const infrastructureRegistryAssets = pgTable(
   'infrastructure_registry_assets',
@@ -163,11 +169,19 @@ export const reservoirObservations = pgTable(
     inflowMld: numeric('inflow_mld', { precision: 12, scale: 3 }),
     outflowMld: numeric('outflow_mld', { precision: 12, scale: 3 }),
     dataQuality: reservoirDataQualityEnum('data_quality').notNull(),
-    dataSource: infraDataSourceEnum('data_source').notNull().default('VERIFIED_IMPORT'),
+    dataSource: infraDataSourceEnum('data_source').notNull().default('IMPORTED_UNVERIFIED'),
     recordedByUserId: text('recorded_by_user_id').notNull(),
+    sourceId: text('source_id'),
+    sourceName: text('source_name'),
+    observationMethod: observationMethodEnum('observation_method').notNull().default('UNKNOWN'),
+    ingestedAt: timestamp('ingested_at', { withTimezone: true }).notNull().defaultNow(),
+    verificationStatus: verificationStatusEnum('verification_status')
+      .notNull()
+      .default('UNVERIFIED'),
   },
   (table) => [
     index('idx_reservoir_obs_asset_time').on(table.assetId, table.recordedAt),
+    index('idx_reservoir_obs_verification').on(table.verificationStatus, table.dataSource),
     check('chk_reservoir_obs_volume_nonneg', sql`${table.storedVolumeMcm} >= 0`),
     check(
       'chk_reservoir_obs_pct_bounds',

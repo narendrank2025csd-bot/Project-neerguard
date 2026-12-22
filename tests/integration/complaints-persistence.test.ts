@@ -296,7 +296,7 @@ describe('Stage 12 complaint persistence layer & DB health probe', () => {
     );
   });
 
-  it('exposes GET /api/v1/health/db in unconfigured demo mode with zero secrets', async () => {
+  it('exposes GET /api/v1/health/db in default fail-closed mode with zero secrets', async () => {
     const env = loadEnv({
       NODE_ENV: 'test',
       PORT: '3000',
@@ -314,8 +314,16 @@ describe('Stage 12 complaint persistence layer & DB health probe', () => {
     expect(res.body.data).toEqual({
       configured: false,
       reachable: false,
+      coreSchemaReady: false,
       complaintsSchemaReady: false,
-      complaintPersistenceMode: 'IN_MEMORY_DEMO',
+      infrastructureSchemaReady: false,
+      dataImportsSchemaReady: false,
+      directorySchemaReady: false,
+      appliedMigrationsCount: null,
+      diagnosticCode: 'NOT_CONFIGURED',
+      complaintPersistenceMode: 'UNCONFIGURED',
+      dataMode: 'UNCONFIGURED_FAIL_CLOSED',
+      inMemoryDemoEnabled: false,
       latencyMs: null,
     });
     expect(res.body.meta.dataOrigin).toBe('SYSTEM');
@@ -324,5 +332,24 @@ describe('Stage 12 complaint persistence layer & DB health probe', () => {
     expect(serialized).not.toContain('SQL_PASSWORD');
     expect(serialized).not.toContain('SQL_HOST');
     expect(serialized).not.toContain('postgres://');
+
+    const demoApp = createApiApp(
+      loadEnv({
+        NODE_ENV: 'test',
+        PORT: '3000',
+        APP_URL: 'http://localhost:3000',
+        SQL_HOST: '',
+        SQL_DB_NAME: '',
+        SQL_USER: '',
+        FIREBASE_PROJECT_ID: '',
+        GEMINI_API_KEY: '',
+        ENABLE_IN_MEMORY_DEMO: 'true',
+      }),
+    );
+    const demoRes = await request(demoApp).get('/api/v1/health/db');
+    expect(demoRes.status).toBe(200);
+    expect(demoRes.body.data.complaintPersistenceMode).toBe('IN_MEMORY_DEMO');
+    expect(demoRes.body.data.dataMode).toBe('IN_MEMORY_DEMO');
+    expect(demoRes.body.data.inMemoryDemoEnabled).toBe(true);
   });
 });

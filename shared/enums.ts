@@ -41,9 +41,26 @@ export type AdminUnitType = (typeof ADMIN_UNIT_TYPES)[number];
 
 /**
  * Orthogonal provenance taxonomy:
- * - DATA_ORIGINS captures WHERE a record came from.
+ * - UNIFIED_DATA_ORIGINS is the canonical Stage 15A classification of WHERE a record came from.
+ * - LEGACY_DATA_ORIGINS tracks retired identifiers retained strictly for backward compatibility.
+ * - DATA_ORIGINS retains the Stage 0-9 PostgreSQL `data_origin` enum values for existing queries.
+ * - VERIFICATION_STATUSES captures whether a record has passed authorised verification.
+ * - CONNECTIVITY_STATUSES captures live feed/telemetry connectivity separately from origin.
  * - CALCULATION_BASES captures HOW a value was produced.
  */
+export const UNIFIED_DATA_ORIGINS = [
+  'SYNTHETIC_DEMO',
+  'MANUAL_ENTRY',
+  'IMPORTED_UNVERIFIED',
+  'VERIFIED_IMPORT',
+  'LIVE_OPERATIONAL',
+  'SENSOR_IOT',
+] as const;
+export type UnifiedDataOrigin = (typeof UNIFIED_DATA_ORIGINS)[number];
+
+export const LEGACY_DATA_ORIGINS = ['IMPORTED_OPERATIONAL'] as const;
+export type LegacyDataOrigin = (typeof LEGACY_DATA_ORIGINS)[number];
+
 export const DATA_ORIGINS = [
   'SYNTHETIC_DEMO',
   'MANUAL_ENTRY',
@@ -51,6 +68,33 @@ export const DATA_ORIGINS = [
   'SENSOR_IOT',
 ] as const;
 export type DataOrigin = (typeof DATA_ORIGINS)[number];
+
+export const VERIFICATION_STATUSES = [
+  'UNVERIFIED',
+  'PENDING_VERIFICATION',
+  'VERIFIED',
+  'REJECTED',
+] as const;
+export type VerificationStatus = (typeof VERIFICATION_STATUSES)[number];
+
+export const CONNECTIVITY_STATUSES = [
+  'CONNECTED',
+  'DISCONNECTED',
+  'UNKNOWN',
+  'NOT_CONNECTED',
+] as const;
+export type ConnectivityStatus = (typeof CONNECTIVITY_STATUSES)[number];
+
+export const OBSERVATION_METHODS = [
+  'SYNTHETIC_GENERATOR',
+  'MANUAL_STAFF_GAUGE',
+  'MANUAL_ENTRY',
+  'CSV_BATCH_IMPORT',
+  'AUTOMATED_TELEMETRY',
+  'API_SYNC',
+  'UNKNOWN',
+] as const;
+export type ObservationMethod = (typeof OBSERVATION_METHODS)[number];
 
 export const CALCULATION_BASES = [
   'MEASURED',

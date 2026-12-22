@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import {
   computeStoragePct,
   INFRASTRUCTURE_CATEGORIES,
@@ -20,13 +21,17 @@ import {
   type UpdateInfrastructureAssetInput,
   type UpdateInfrastructureStatusInput,
 } from '../../shared/infrastructure-intelligence.ts';
-import type { UserRole } from '../../shared/enums.ts';
+import type { UserRole, VerificationStatus } from '../../shared/enums.ts';
 import type { AccessScope } from '../../shared/permissions.ts';
+import { defaultObservationMethodForOrigin } from '../../shared/provenance.ts';
+import {
+  findTnDistrictByCode,
+  TN_DISTRICTS_REFERENCE,
+} from '../../shared/tn-districts.ts';
 import {
   createInMemoryInfrastructureRepository,
   type InfrastructureRepository,
 } from '../db/repositories/infrastructure-intelligence.repository.ts';
-import { SEED_DISTRICTS } from '../db/seed/districts.ts';
 import { AppError } from '../middleware/error-handler.ts';
 
 export interface InfrastructureActor {
@@ -34,35 +39,39 @@ export interface InfrastructureActor {
   role: UserRole;
 }
 
-const DISTRICT_META = [
-  {
-    code: 'TN-CHE',
-    id: SEED_DISTRICTS.find((d) => d.code === 'TN-CHE')?.id ?? 'TN-CHE',
-    nameEn: 'Chennai',
-    nameTa: 'சென்னை',
-  },
-  {
-    code: 'TN-CBE',
-    id: SEED_DISTRICTS.find((d) => d.code === 'TN-CBE')?.id ?? 'TN-CBE',
-    nameEn: 'Coimbatore',
-    nameTa: 'கோயம்புத்தூர்',
-  },
-  {
-    code: 'TN-MDU',
-    id: SEED_DISTRICTS.find((d) => d.code === 'TN-MDU')?.id ?? 'TN-MDU',
-    nameEn: 'Madurai',
-    nameTa: 'மதுரை',
-  },
-  {
-    code: 'TN-TRY',
-    id: SEED_DISTRICTS.find((d) => d.code === 'TN-TRY')?.id ?? 'TN-TRY',
-    nameEn: 'Tiruchirappalli',
-    nameTa: 'திருச்சிராப்பள்ளி',
-  },
-] as const;
+/**
+ * Computes the deterministic district UUID alias used in legacy jurisdiction
+ * rows/scopes without importing demonstration seed datasets into runtime services.
+ */
+function districtAliasUuid(code: string): string {
+  const hash = crypto
+    .createHash('sha256')
+    .update(`neerguard:SYNTH-TN-DEMO-V1:district:${code.toUpperCase()}`)
+    .digest('hex');
+  const timeLow = hash.slice(0, 8);
+  const timeMid = hash.slice(8, 12);
+  const timeHi = `5${hash.slice(13, 16)}`;
+  const clockSeq = ((parseInt(hash.slice(16, 18), 16) & 0x3f) | 0x80)
+    .toString(16)
+    .padStart(2, '0');
+  const clockRest = hash.slice(18, 20);
+  const node = hash.slice(20, 32);
+  return `${timeLow}-${timeMid}-${timeHi}-${clockSeq}${clockRest}-${node}`;
+}
+
+const DISTRICT_ALIAS_BY_CODE = new Map<string, string>(
+  TN_DISTRICTS_REFERENCE.map((d) => [d.code.toUpperCase(), districtAliasUuid(d.code)]),
+);
 
 function getDistrictMeta(code: string) {
-  return DISTRICT_META.find((d) => d.code === code.toUpperCase()) ?? null;
+  const ref = findTnDistrictByCode(code);
+  if (!ref) return null;
+  return {
+    code: ref.code,
+    id: DISTRICT_ALIAS_BY_CODE.get(ref.code.toUpperCase()) ?? ref.code,
+    nameEn: ref.nameEn,
+    nameTa: ref.nameTa,
+  };
 }
 
 /**
@@ -70,11 +79,11 @@ function getDistrictMeta(code: string) {
  * categories. Strictly tagged `SYNTHETIC_DEMO` — coordinates, capacities, and reservoir
  * series are illustrative placeholders and MUST NOT be presented as verified government data.
  */
-function createSeedInfrastructureAssets(): InfrastructureAssetDto[] {
-  const che = DISTRICT_META[0];
-  const cbe = DISTRICT_META[1];
-  const mdu = DISTRICT_META[2];
-  const tryD = DISTRICT_META[3];
+export function createSeedInfrastructureAssets(): InfrastructureAssetDto[] {
+  const che = getDistrictMeta('TN-CHE')!;
+  const cbe = getDistrictMeta('TN-CBE')!;
+  const mdu = getDistrictMeta('TN-MDU')!;
+  const tryD = getDistrictMeta('TN-TRY')!;
 
   return [
     {
@@ -143,6 +152,11 @@ function createSeedInfrastructureAssets(): InfrastructureAssetDto[] {
           dataQuality: 'SIMULATED',
           dataSource: 'SYNTHETIC_DEMO',
           recordedByUserId: 'seed-eng-che',
+          sourceId: 'synth-tn-demo-v1',
+          sourceName: 'Synthetic Tamil Nadu Demo Fixture',
+          observationMethod: 'SYNTHETIC_GENERATOR',
+          ingestedAt: '2026-12-15T06:00:00.000Z',
+          verificationStatus: 'UNVERIFIED',
         },
         {
           id: 'seed-robs-102',
@@ -156,6 +170,11 @@ function createSeedInfrastructureAssets(): InfrastructureAssetDto[] {
           dataQuality: 'SIMULATED',
           dataSource: 'SYNTHETIC_DEMO',
           recordedByUserId: 'seed-eng-che',
+          sourceId: 'synth-tn-demo-v1',
+          sourceName: 'Synthetic Tamil Nadu Demo Fixture',
+          observationMethod: 'SYNTHETIC_GENERATOR',
+          ingestedAt: '2026-12-18T06:00:00.000Z',
+          verificationStatus: 'UNVERIFIED',
         },
         {
           id: 'seed-robs-103',
@@ -169,6 +188,11 @@ function createSeedInfrastructureAssets(): InfrastructureAssetDto[] {
           dataQuality: 'SIMULATED',
           dataSource: 'SYNTHETIC_DEMO',
           recordedByUserId: 'seed-eng-che',
+          sourceId: 'synth-tn-demo-v1',
+          sourceName: 'Synthetic Tamil Nadu Demo Fixture',
+          observationMethod: 'SYNTHETIC_GENERATOR',
+          ingestedAt: '2026-12-21T06:00:00.000Z',
+          verificationStatus: 'UNVERIFIED',
         },
       ],
       statusHistory: [
@@ -227,6 +251,11 @@ function createSeedInfrastructureAssets(): InfrastructureAssetDto[] {
           dataQuality: 'SIMULATED',
           dataSource: 'SYNTHETIC_DEMO',
           recordedByUserId: 'seed-eng-cbe',
+          sourceId: 'synth-tn-demo-v1',
+          sourceName: 'Synthetic Tamil Nadu Demo Fixture',
+          observationMethod: 'SYNTHETIC_GENERATOR',
+          ingestedAt: '2026-12-15T06:00:00.000Z',
+          verificationStatus: 'UNVERIFIED',
         },
         {
           id: 'seed-robs-202',
@@ -240,6 +269,11 @@ function createSeedInfrastructureAssets(): InfrastructureAssetDto[] {
           dataQuality: 'SIMULATED',
           dataSource: 'SYNTHETIC_DEMO',
           recordedByUserId: 'seed-eng-cbe',
+          sourceId: 'synth-tn-demo-v1',
+          sourceName: 'Synthetic Tamil Nadu Demo Fixture',
+          observationMethod: 'SYNTHETIC_GENERATOR',
+          ingestedAt: '2026-12-18T06:00:00.000Z',
+          verificationStatus: 'UNVERIFIED',
         },
         {
           id: 'seed-robs-203',
@@ -253,6 +287,11 @@ function createSeedInfrastructureAssets(): InfrastructureAssetDto[] {
           dataQuality: 'SIMULATED',
           dataSource: 'SYNTHETIC_DEMO',
           recordedByUserId: 'seed-eng-cbe',
+          sourceId: 'synth-tn-demo-v1',
+          sourceName: 'Synthetic Tamil Nadu Demo Fixture',
+          observationMethod: 'SYNTHETIC_GENERATOR',
+          ingestedAt: '2026-12-21T06:00:00.000Z',
+          verificationStatus: 'UNVERIFIED',
         },
       ],
       statusHistory: [
@@ -570,7 +609,7 @@ export class InfrastructureIntelligenceService {
       repository ?? createInMemoryInfrastructureRepository(createSeedInfrastructureAssets());
   }
 
-  getPersistenceMode(): 'POSTGRES' | 'IN_MEMORY_DEMO' {
+  getPersistenceMode(): 'POSTGRES' | 'IN_MEMORY_DEMO' | 'UNCONFIGURED' {
     return this.repository.mode;
   }
 
@@ -685,7 +724,9 @@ export class InfrastructureIntelligenceService {
 
     let mappedAssets = 0;
     let totalReservoirCapacityMcm = 0;
+    let reservoirsWithCapacity = 0;
     let totalReservoirStoredMcm = 0;
+    let reservoirsWithObservation = 0;
     let linkedComplaintsCount = 0;
     let linkedLeakageCount = 0;
 
@@ -697,15 +738,22 @@ export class InfrastructureIntelligenceService {
       if (a.category === 'RESERVOIR') {
         if (a.capacityUnit === 'MCM' && a.capacityValue != null) {
           totalReservoirCapacityMcm += a.capacityValue;
+          reservoirsWithCapacity += 1;
         }
         const latest = a.reservoirObservations[a.reservoirObservations.length - 1];
         if (latest) {
           totalReservoirStoredMcm += latest.storedVolumeMcm;
+          reservoirsWithObservation += 1;
         }
       }
       linkedComplaintsCount += a.incidentLinks.filter((l) => l.incidentType === 'COMPLAINT').length;
       linkedLeakageCount += a.incidentLinks.filter((l) => l.incidentType === 'LEAKAGE').length;
     }
+
+    const capacityOrNull =
+      reservoirsWithCapacity > 0 ? Math.round(totalReservoirCapacityMcm * 10) / 10 : null;
+    const storedOrNull =
+      reservoirsWithObservation > 0 ? Math.round(totalReservoirStoredMcm * 10) / 10 : null;
 
     return {
       totalAssets: scoped.length,
@@ -720,12 +768,12 @@ export class InfrastructureIntelligenceService {
       underMaintenanceCount: byCondition.UNDER_MAINTENANCE,
       decommissionedCount: byCondition.DECOMMISSIONED,
       reservoirCount: byCategory.RESERVOIR,
-      totalReservoirCapacityMcm: Math.round(totalReservoirCapacityMcm * 10) / 10,
-      totalReservoirStoredMcm: Math.round(totalReservoirStoredMcm * 10) / 10,
-      averageReservoirStoragePct: computeStoragePct(
-        totalReservoirStoredMcm,
-        totalReservoirCapacityMcm,
-      ),
+      totalReservoirCapacityMcm: capacityOrNull,
+      totalReservoirStoredMcm: storedOrNull,
+      averageReservoirStoragePct:
+        storedOrNull != null && capacityOrNull != null
+          ? computeStoragePct(storedOrNull, capacityOrNull)
+          : null,
       treatmentPlantCount: byCategory.TREATMENT_PLANT,
       pumpingStationCount: byCategory.PUMPING_STATION,
       linkedComplaintsCount,
@@ -950,6 +998,38 @@ export class InfrastructureIntelligenceService {
       );
     }
     const capacityMcm = asset.capacityUnit === 'MCM' ? asset.capacityValue : null;
+    const effectiveSource: InfrastructureDataSource = input.dataSource ?? asset.dataSource;
+    const requestedVerification: VerificationStatus = input.verificationStatus ?? 'UNVERIFIED';
+
+    // Stage 15A guard: synthetic observations can never be flagged as VERIFIED or MEASURED.
+    if (effectiveSource === 'SYNTHETIC_DEMO') {
+      if (requestedVerification === 'VERIFIED') {
+        throw new AppError(
+          400,
+          'SYNTHETIC_VERIFICATION_FORBIDDEN',
+          'Synthetic demonstration observations cannot receive VERIFIED status.',
+        );
+      }
+      if (input.dataQuality === 'MEASURED') {
+        throw new AppError(
+          400,
+          'SYNTHETIC_MEASURED_FORBIDDEN',
+          'Synthetic demonstration observations cannot be classified as MEASURED operational data.',
+        );
+      }
+    }
+
+    if (
+      requestedVerification === 'VERIFIED' &&
+      (effectiveSource === 'IMPORTED_UNVERIFIED' || effectiveSource === 'SENSOR_IOT')
+    ) {
+      throw new AppError(
+        400,
+        'UNVERIFIED_SOURCE_MISMATCH',
+        `Observations with dataSource ${effectiveSource} require an authorised verification workflow before receiving VERIFIED status.`,
+      );
+    }
+
     return this.repository.addReservoirObservation({
       assetId: asset.id,
       recordedAt: input.recordedAt,
@@ -960,8 +1040,14 @@ export class InfrastructureIntelligenceService {
       inflowMld: input.inflowMld ?? null,
       outflowMld: input.outflowMld ?? null,
       dataQuality: input.dataQuality,
-      dataSource: input.dataSource ?? asset.dataSource,
+      dataSource: effectiveSource,
       recordedByUserId: actor.userId,
+      sourceId: input.sourceId ?? null,
+      sourceName: input.sourceName ?? null,
+      observationMethod:
+        input.observationMethod ?? defaultObservationMethodForOrigin(effectiveSource),
+      ingestedAt: new Date().toISOString(),
+      verificationStatus: requestedVerification,
     });
   }
 

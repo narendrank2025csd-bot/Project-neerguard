@@ -1,6 +1,10 @@
 import crypto from 'node:crypto';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
-import type { UserRole } from '../../../shared/enums.ts';
+import type {
+  ObservationMethod,
+  UserRole,
+  VerificationStatus,
+} from '../../../shared/enums.ts';
 import {
   computeStoragePct,
   type CapacityUnit,
@@ -124,6 +128,11 @@ export interface AddReservoirObservationPayload {
   dataQuality: ReservoirDataQuality;
   dataSource: InfrastructureDataSource;
   recordedByUserId: string;
+  sourceId?: string | null;
+  sourceName?: string | null;
+  observationMethod?: ObservationMethod;
+  ingestedAt?: string;
+  verificationStatus?: VerificationStatus;
 }
 
 export interface LinkIncidentPayload {
@@ -137,7 +146,7 @@ export interface LinkIncidentPayload {
 }
 
 export interface InfrastructureRepository {
-  readonly mode: 'POSTGRES' | 'IN_MEMORY_DEMO';
+  readonly mode: 'POSTGRES' | 'IN_MEMORY_DEMO' | 'UNCONFIGURED';
   listAll(): Promise<InfrastructureAssetDto[]>;
   findByRef(assetRef: string): Promise<InfrastructureAssetDto | null>;
   create(payload: CreateInfrastructureAssetPayload): Promise<InfrastructureAssetDto>;
@@ -148,6 +157,53 @@ export interface InfrastructureRepository {
   addReservoirObservation(payload: AddReservoirObservationPayload): Promise<InfrastructureAssetDto>;
   linkIncident(payload: LinkIncidentPayload): Promise<InfrastructureAssetDto>;
   unlinkIncident(assetId: string, linkId: string): Promise<InfrastructureAssetDto>;
+}
+
+/**
+ * Explicit fail-closed repository used when PostgreSQL is unavailable and
+ * ENABLE_IN_MEMORY_DEMO is not explicitly enabled in non-production environments.
+ */
+export function createUnconfiguredInfrastructureRepository(): InfrastructureRepository {
+  const unavailable = () =>
+    new AppError(
+      503,
+      'DATABASE_NOT_CONFIGURED',
+      'PostgreSQL is not configured in this environment. Infrastructure registry and reservoir records require a live database connection.',
+    );
+
+  return {
+    mode: 'UNCONFIGURED',
+    async listAll() {
+      throw unavailable();
+    },
+    async findByRef() {
+      throw unavailable();
+    },
+    async create() {
+      throw unavailable();
+    },
+    async update() {
+      throw unavailable();
+    },
+    async updateStatus() {
+      throw unavailable();
+    },
+    async addInspection() {
+      throw unavailable();
+    },
+    async addMaintenance() {
+      throw unavailable();
+    },
+    async addReservoirObservation() {
+      throw unavailable();
+    },
+    async linkIncident() {
+      throw unavailable();
+    },
+    async unlinkIncident() {
+      throw unavailable();
+    },
+  };
 }
 
 function cloneAsset(asset: InfrastructureAssetDto): InfrastructureAssetDto {
@@ -382,6 +438,11 @@ export function createInMemoryInfrastructureRepository(
         dataQuality: payload.dataQuality,
         dataSource: payload.dataSource,
         recordedByUserId: payload.recordedByUserId,
+        sourceId: payload.sourceId ?? null,
+        sourceName: payload.sourceName ?? null,
+        observationMethod: payload.observationMethod ?? 'UNKNOWN',
+        ingestedAt: payload.ingestedAt ?? new Date().toISOString(),
+        verificationStatus: payload.verificationStatus ?? 'UNVERIFIED',
       });
       (asset.reservoirObservations as ReservoirObservationDto[]).sort((a, b) =>
         a.recordedAt.localeCompare(b.recordedAt),
@@ -563,6 +624,11 @@ export function createPostgresInfrastructureRepository(
         dataQuality: o.dataQuality,
         dataSource: o.dataSource,
         recordedByUserId: o.recordedByUserId,
+        sourceId: o.sourceId ?? null,
+        sourceName: o.sourceName ?? null,
+        observationMethod: o.observationMethod,
+        ingestedAt: o.ingestedAt.toISOString(),
+        verificationStatus: o.verificationStatus,
       })),
       statusHistory: (histMap.get(r.id) ?? []).map((h) => ({
         id: h.id,
@@ -870,6 +936,11 @@ export function createPostgresInfrastructureRepository(
           dataQuality: payload.dataQuality,
           dataSource: payload.dataSource,
           recordedByUserId: payload.recordedByUserId,
+          sourceId: payload.sourceId ?? null,
+          sourceName: payload.sourceName ?? null,
+          observationMethod: payload.observationMethod ?? 'UNKNOWN',
+          ingestedAt: payload.ingestedAt ? new Date(payload.ingestedAt) : new Date(),
+          verificationStatus: payload.verificationStatus ?? 'UNVERIFIED',
         });
 
         return await loadById(tx, payload.assetId);

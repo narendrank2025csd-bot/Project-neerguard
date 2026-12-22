@@ -9,12 +9,9 @@ import type {
   ReservoirDataQuality,
 } from '../../../shared/infrastructure-intelligence.ts';
 
-export const TN_DISTRICT_OPTIONS = [
-  { code: 'TN-CHE', nameEn: 'Chennai', nameTa: 'சென்னை' },
-  { code: 'TN-CBE', nameEn: 'Coimbatore', nameTa: 'கோயம்புத்தூர்' },
-  { code: 'TN-MDU', nameEn: 'Madurai', nameTa: 'மதுரை' },
-  { code: 'TN-TRY', nameEn: 'Tiruchirappalli', nameTa: 'திருச்சிராப்பள்ளி' },
-] as const;
+import { TN_DISTRICTS_REFERENCE } from '../../../shared/tn-districts.ts';
+
+export const TN_DISTRICT_OPTIONS = TN_DISTRICTS_REFERENCE;
 
 export const CONDITION_COLORS: Record<InfrastructureHealthStatus, string> = {
   GOOD: '#15803d',
@@ -77,6 +74,11 @@ export function dataSourceBadgeTone(source: InfrastructureDataSource): BadgeTone
   switch (source) {
     case 'SYNTHETIC_DEMO':
       return 'provenance';
+    case 'MANUAL_ENTRY':
+      return 'neutral';
+    case 'IMPORTED_UNVERIFIED':
+    case 'SENSOR_IOT':
+      return 'warning';
     case 'VERIFIED_IMPORT':
       return 'info';
     case 'LIVE_OPERATIONAL':

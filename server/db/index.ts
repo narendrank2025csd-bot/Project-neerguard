@@ -51,10 +51,45 @@ export async function withTransaction<T>(
   }
 }
 
+export type DatabaseDiagnosticCode =
+  | 'OK'
+  | 'NOT_CONFIGURED'
+  | 'SCHEMA_MISSING'
+  | 'CONNECTION_REFUSED'
+  | 'AUTH_FAILED'
+  | 'TIMEOUT'
+  | 'SSL_ERROR'
+  | 'UNREACHABLE';
+
 export interface DatabaseHealthStatus {
   reachable: boolean;
+  coreSchemaReady: boolean;
   complaintsSchemaReady: boolean;
+  infrastructureSchemaReady: boolean;
+  dataImportsSchemaReady: boolean;
+  directorySchemaReady: boolean;
+  appliedMigrationsCount: number | null;
+  diagnosticCode: DatabaseDiagnosticCode;
   latencyMs: number | null;
+}
+
+function classifyDbError(error: unknown): DatabaseDiagnosticCode {
+  if (!error || typeof error !== 'object') return 'UNREACHABLE';
+  const code = 'code' in error ? String((error as { code?: unknown }).code ?? '') : '';
+  const msg = 'message' in error ? String((error as { message?: unknown }).message ?? '').toLowerCase() : '';
+  if (code === 'ECONNREFUSED' || code === 'ENOTFOUND' || code === 'EHOSTUNREACH') {
+    return 'CONNECTION_REFUSED';
+  }
+  if (code === '28P01' || code === '28000') {
+    return 'AUTH_FAILED';
+  }
+  if (code === 'ETIMEDOUT' || msg.includes('timeout')) {
+    return 'TIMEOUT';
+  }
+  if (msg.includes('ssl') || msg.includes('certificate')) {
+    return 'SSL_ERROR';
+  }
+  return 'UNREACHABLE';
 }
 
 /**
@@ -65,22 +100,72 @@ export async function checkDatabaseHealth(): Promise<DatabaseHealthStatus> {
   try {
     const pool = getPool();
     await pool.query('SELECT 1');
-    const schemaCheck = await pool.query<{ exists: boolean }>(
-      `SELECT EXISTS (
-         SELECT 1
+    const schemaCheck = await pool.query<{ table_name: string }>(
+      `SELECT table_name
          FROM information_schema.tables
-         WHERE table_schema = 'public' AND table_name = 'citizen_complaints'
-       ) AS exists`,
+         WHERE table_schema = 'public'
+           AND table_name IN (
+             'districts',
+             'utilities',
+             'users',
+             'audit_logs',
+             'schema_migrations',
+             'citizen_complaints',
+             'infrastructure_registry_assets',
+             'data_import_batches',
+             'tn_local_bodies'
+           )`,
     );
+    const present = new Set(schemaCheck.rows.map((r) => r.table_name));
+    const coreSchemaReady =
+      present.has('districts') &&
+      present.has('utilities') &&
+      present.has('users') &&
+      present.has('audit_logs');
+    const complaintsSchemaReady = present.has('citizen_complaints');
+    const infrastructureSchemaReady = present.has('infrastructure_registry_assets');
+    const dataImportsSchemaReady = present.has('data_import_batches');
+    const directorySchemaReady = present.has('tn_local_bodies');
+    const allReady =
+      coreSchemaReady &&
+      complaintsSchemaReady &&
+      infrastructureSchemaReady &&
+      dataImportsSchemaReady &&
+      directorySchemaReady;
+
+    let appliedMigrationsCount: number | null = null;
+    if (present.has('schema_migrations')) {
+      try {
+        const countRes = await pool.query<{ cnt: string }>(
+          'SELECT COUNT(*)::text AS cnt FROM schema_migrations',
+        );
+        appliedMigrationsCount = Number(countRes.rows[0]?.cnt ?? 0);
+      } catch {
+        appliedMigrationsCount = null;
+      }
+    }
+
     return {
       reachable: true,
-      complaintsSchemaReady: Boolean(schemaCheck.rows[0]?.exists),
+      coreSchemaReady,
+      complaintsSchemaReady,
+      infrastructureSchemaReady,
+      dataImportsSchemaReady,
+      directorySchemaReady,
+      appliedMigrationsCount,
+      diagnosticCode: allReady ? 'OK' : 'SCHEMA_MISSING',
       latencyMs: Date.now() - startedAt,
     };
-  } catch {
+  } catch (error) {
     return {
       reachable: false,
+      coreSchemaReady: false,
       complaintsSchemaReady: false,
+      infrastructureSchemaReady: false,
+      dataImportsSchemaReady: false,
+      directorySchemaReady: false,
+      appliedMigrationsCount: null,
+      diagnosticCode: classifyDbError(error),
       latencyMs: null,
     };
   }

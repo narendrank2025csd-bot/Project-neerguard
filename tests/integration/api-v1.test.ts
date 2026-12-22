@@ -32,6 +32,8 @@ describe('/api/v1 foundation endpoints', () => {
     expect(res.body.data.capabilities.databaseConfigured).toBe(false);
     expect(res.body.data.capabilities.firebaseAuthConfigured).toBe(false);
     expect(res.body.data.capabilities.geminiConfigured).toBe(false);
+    expect(res.body.data.capabilities.dataMode).toBe('UNCONFIGURED_FAIL_CLOSED');
+    expect(res.body.data.capabilities.inMemoryDemoEnabled).toBe(false);
     expect(res.body.data.provenancePolicy.origins).toEqual([
       'SYNTHETIC_DEMO',
       'MANUAL_ENTRY',
@@ -40,6 +42,9 @@ describe('/api/v1 foundation endpoints', () => {
     ]);
     expect(JSON.stringify(res.body)).not.toContain('GEMINI_API_KEY');
     expect(JSON.stringify(res.body)).not.toContain('SQL_PASSWORD');
+
+    const adminDataModeRes = await request(app).get('/api/v1/admin/system/data-mode');
+    expect(adminDataModeRes.status).toBe(401);
   });
 
   it('returns structured 404 JSON for unknown /api/* paths', async () => {

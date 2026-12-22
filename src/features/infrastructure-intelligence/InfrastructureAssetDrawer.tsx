@@ -110,7 +110,7 @@ export function InfrastructureAssetDrawer({
   const [conditionObserved, setConditionObserved] = useState<InfrastructureHealthStatus>('GOOD');
   const [findings, setFindings] = useState('');
   const [recommendedAction, setRecommendedAction] = useState('');
-  const [inspSource, setInspSource] = useState<InfrastructureDataSource>('VERIFIED_IMPORT');
+  const [inspSource, setInspSource] = useState<InfrastructureDataSource>('MANUAL_ENTRY');
 
   // Maintenance form
   const [maintType, setMaintType] = useState<

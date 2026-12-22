@@ -1,10 +1,22 @@
 import { Router } from 'express';
-import type { ApiSuccessResponse, ArchitectureStatusDto } from '../../../shared/api.ts';
-import { DATA_ORIGINS, DEVELOPMENT_STAGES } from '../../../shared/enums.ts';
+import type {
+  ApiSuccessResponse,
+  ArchitectureStatusDto,
+  SystemDataModeStatusDto,
+} from '../../../shared/api.ts';
+import {
+  CONNECTIVITY_STATUSES,
+  DATA_ORIGINS,
+  DEVELOPMENT_STAGES,
+  UNIFIED_DATA_ORIGINS,
+  VERIFICATION_STATUSES,
+} from '../../../shared/enums.ts';
 import {
   isDatabaseConfigured,
   isFirebaseAuthConfigured,
   isGeminiConfigured,
+  isInMemoryDemoAllowed,
+  resolveApplicationDataMode,
   type AppEnv,
 } from '../../config/env.ts';
 import {
@@ -14,9 +26,18 @@ import {
 import { createDatabaseUserProvisioner } from '../../auth/user-provisioning.ts';
 import { checkDatabaseHealth, getDb, withTransaction } from '../../db/index.ts';
 import { createDatabaseCommandCentreStore } from '../../db/repositories/command-centre.repository.ts';
-import { createPostgresComplaintRepository } from '../../db/repositories/complaints.repository.ts';
-import { createPostgresDataImportRepository } from '../../db/repositories/data-imports.repository.ts';
-import { createPostgresInfrastructureRepository } from '../../db/repositories/infrastructure-intelligence.repository.ts';
+import {
+  createPostgresComplaintRepository,
+  createUnconfiguredComplaintRepository,
+} from '../../db/repositories/complaints.repository.ts';
+import {
+  createPostgresDataImportRepository,
+  createUnconfiguredDataImportRepository,
+} from '../../db/repositories/data-imports.repository.ts';
+import {
+  createPostgresInfrastructureRepository,
+  createUnconfiguredInfrastructureRepository,
+} from '../../db/repositories/infrastructure-intelligence.repository.ts';
 import {
   createDatabaseGeographicStore,
   createDatabaseZoneParentResolver,
@@ -83,6 +104,8 @@ export interface V1RouterDependencies {
 export function createV1Router(env: AppEnv, deps: V1RouterDependencies = {}): Router {
   const router = Router();
   const dbConfigured = isDatabaseConfigured(env);
+  const demoAllowed = isInMemoryDemoAllowed(env);
+  const applicationDataMode = resolveApplicationDataMode(env);
 
   const tokenVerifier = deps.tokenVerifier ?? createFirebaseTokenVerifier(env);
   const authService =
@@ -124,14 +147,18 @@ export function createV1Router(env: AppEnv, deps: V1RouterDependencies = {}): Ro
     new CitizenPortalService(
       dbConfigured
         ? createPostgresComplaintRepository(getDb, withTransaction)
-        : undefined,
+        : demoAllowed
+          ? undefined
+          : createUnconfiguredComplaintRepository(),
     );
   const infrastructureService =
     deps.infrastructureService ??
     new InfrastructureIntelligenceService(
       dbConfigured
         ? createPostgresInfrastructureRepository(getDb, withTransaction)
-        : undefined,
+        : demoAllowed
+          ? undefined
+          : createUnconfiguredInfrastructureRepository(),
     );
   const dataImportsService =
     deps.dataImportsService ??
@@ -139,8 +166,28 @@ export function createV1Router(env: AppEnv, deps: V1RouterDependencies = {}): Ro
       infrastructureService,
       dbConfigured
         ? createPostgresDataImportRepository(getDb, withTransaction)
-        : undefined,
+        : demoAllowed
+          ? undefined
+          : createUnconfiguredDataImportRepository(),
     );
+
+  const getSystemDataMode = (): SystemDataModeStatusDto => ({
+    applicationDataMode,
+    nodeEnv: env.NODE_ENV,
+    databaseConfigured: dbConfigured,
+    inMemoryDemoRequested: env.ENABLE_IN_MEMORY_DEMO,
+    inMemoryDemoEffective: demoAllowed,
+    productionLocked: env.NODE_ENV === 'production',
+    modules: {
+      citizenPortal: citizenPortalService.getPersistenceMode(),
+      infrastructure: infrastructureService.getPersistenceMode(),
+      dataImports: dataImportsService.getPersistenceMode(),
+      commandCentre: dbConfigured ? 'POSTGRES' : 'UNCONFIGURED',
+      waterIntelligence: dbConfigured ? 'POSTGRES' : 'UNCONFIGURED',
+      leakage: dbConfigured ? 'POSTGRES' : 'UNCONFIGURED',
+      geographic: dbConfigured ? 'POSTGRES' : 'UNCONFIGURED',
+    },
+  });
   const auditRecorder =
     deps.auditRecorder ??
     (dbConfigured ? createDatabaseAuditRecorder() : consoleFallbackAuditRecorder);
@@ -177,8 +224,16 @@ export function createV1Router(env: AppEnv, deps: V1RouterDependencies = {}): Ro
         data: {
           configured: false,
           reachable: false,
+          coreSchemaReady: false,
           complaintsSchemaReady: false,
+          infrastructureSchemaReady: false,
+          dataImportsSchemaReady: false,
+          directorySchemaReady: false,
+          appliedMigrationsCount: null,
+          diagnosticCode: 'NOT_CONFIGURED',
           complaintPersistenceMode: persistenceMode,
+          dataMode: applicationDataMode,
+          inMemoryDemoEnabled: demoAllowed,
           latencyMs: null,
         },
         meta: {
@@ -195,8 +250,16 @@ export function createV1Router(env: AppEnv, deps: V1RouterDependencies = {}): Ro
       data: {
         configured: true,
         reachable: probe.reachable,
+        coreSchemaReady: probe.coreSchemaReady,
         complaintsSchemaReady: probe.complaintsSchemaReady,
+        infrastructureSchemaReady: probe.infrastructureSchemaReady,
+        dataImportsSchemaReady: probe.dataImportsSchemaReady,
+        directorySchemaReady: probe.directorySchemaReady,
+        appliedMigrationsCount: probe.appliedMigrationsCount,
+        diagnosticCode: probe.diagnosticCode,
         complaintPersistenceMode: persistenceMode,
+        dataMode: applicationDataMode,
+        inMemoryDemoEnabled: demoAllowed,
         latencyMs: probe.latencyMs,
       },
       meta: {
@@ -220,9 +283,18 @@ export function createV1Router(env: AppEnv, deps: V1RouterDependencies = {}): Ro
         geminiConfigured: isGeminiConfigured(env),
         analyticsEngineMode: env.ANALYTICS_ENGINE_MODE,
         mediaStorageProvider: env.MEDIA_STORAGE_PROVIDER,
+        dataMode: applicationDataMode,
+        inMemoryDemoEnabled: demoAllowed,
       },
       provenancePolicy: {
         origins: DATA_ORIGINS,
+        canonicalOrigins: UNIFIED_DATA_ORIGINS,
+        verificationStatuses: VERIFICATION_STATUSES,
+        connectivityStatuses: CONNECTIVITY_STATUSES,
+        legacyMappings: {
+          IMPORTED_OPERATIONAL: 'IMPORTED_UNVERIFIED',
+          SENSOR_IOT: 'SENSOR_IOT',
+        },
         syntheticDisclaimerRequired: true,
       },
       stages: DEVELOPMENT_STAGES,
@@ -239,7 +311,7 @@ export function createV1Router(env: AppEnv, deps: V1RouterDependencies = {}): Ro
     res.status(200).json(payload);
   });
 
-  router.use('/public', createPublicPortalRouter({ citizenPortalService }));
+  router.use('/public', createPublicPortalRouter({ citizenPortalService, infrastructureService }));
   router.use(
     '/complaints',
     createComplaintsOpsRouter({
@@ -312,6 +384,7 @@ export function createV1Router(env: AppEnv, deps: V1RouterDependencies = {}): Ro
       authService,
       approvalService,
       auditRecorder,
+      getSystemDataMode,
     }),
   );
   router.use(

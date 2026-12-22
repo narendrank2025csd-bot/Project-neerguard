@@ -55,7 +55,9 @@ export function DataReadinessStrip({
       ? 'success'
       : data.readinessStatus === 'PARTIALLY_VERIFIED'
         ? 'warning'
-        : 'provenance';
+        : data.readinessStatus === 'NO_DATA'
+          ? 'neutral'
+          : 'provenance';
 
   return (
     <Card padded className="space-y-3">
@@ -98,8 +100,13 @@ export function DataReadinessStrip({
         <div className="rounded-sm border border-border-subtle bg-surface-subtle p-2.5">
           <div className="text-ink-muted">{dt.metrics.verifiedShare}</div>
           <div className="mt-0.5 text-base font-semibold tabular-nums text-civic-navy">
-            {data.verifiedSharePct.toFixed(1)}%
+            {data.totalInfrastructureAssets > 0 ? `${data.verifiedSharePct.toFixed(1)}%` : '—'}
           </div>
+          {(data.unverifiedImportAssetCount ?? 0) > 0 ? (
+            <div className="mt-0.5 text-[10px] text-status-warning-fg tabular-nums">
+              {dt.metrics.unverifiedImports}: {data.unverifiedImportAssetCount}
+            </div>
+          ) : null}
         </div>
         <div className="rounded-sm border border-border-subtle bg-surface-subtle p-2.5">
           <div className="text-ink-muted">{dt.metrics.unmappedAssets}</div>

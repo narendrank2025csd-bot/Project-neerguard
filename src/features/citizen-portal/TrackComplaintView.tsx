@@ -12,6 +12,7 @@ const SAMPLE_REFERENCES = ['NG-TN-2026-1001', 'NG-TN-2026-1002', 'NG-TN-2026-100
 
 export interface TrackComplaintViewProps {
   initialReference?: string;
+  demoMode?: boolean;
   locale: SupportedLocale;
   t: Messages;
   onTrack: (reference: string) => Promise<CitizenComplaintDto | null>;
@@ -19,6 +20,7 @@ export interface TrackComplaintViewProps {
 
 export function TrackComplaintView({
   initialReference = '',
+  demoMode = false,
   locale,
   t,
   onTrack,
@@ -110,9 +112,10 @@ export function TrackComplaintView({
           </Button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-          <span>{pt.track.samplePrompt}</span>
-          {SAMPLE_REFERENCES.map((ref) => (
+        {demoMode ? (
+          <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+            <span>{pt.track.samplePrompt}</span>
+            {SAMPLE_REFERENCES.map((ref) => (
             <button
               key={ref}
               type="button"
@@ -123,9 +126,10 @@ export function TrackComplaintView({
               className="font-mono text-water-teal hover:underline cursor-pointer"
             >
               {ref}
-            </button>
-          ))}
-        </div>
+              </button>
+            ))}
+          </div>
+        ) : null}
       </form>
 
       {loading ? (

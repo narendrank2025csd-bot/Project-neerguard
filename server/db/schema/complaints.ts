@@ -53,12 +53,20 @@ export const citizenComplaints = pgTable(
     id: uuid('id').defaultRandom().primaryKey(),
     referenceNumber: text('reference_number').notNull().unique(),
     category: complaintCategoryEnum('category').notNull(),
-    districtId: uuid('district_id')
-      .notNull()
-      .references(() => districts.id, { onDelete: 'restrict' }),
+    districtId: uuid('district_id').references(() => districts.id, { onDelete: 'restrict' }),
     districtCode: text('district_code').notNull(),
     districtNameEn: text('district_name_en').notNull(),
     districtNameTa: text('district_name_ta').notNull(),
+    stateCode: text('state_code').notNull().default('TN'),
+    subdivisionId: text('subdivision_id'),
+    localBodyId: text('local_body_id'),
+    localBodyType: text('local_body_type'),
+    urbanRural: text('urban_rural'),
+    wardId: text('ward_id'),
+    wardLabel: text('ward_label'),
+    localityId: text('locality_id'),
+    manualLocality: text('manual_locality'),
+    addressLandmark: text('address_landmark'),
     location: text('location').notNull(),
     description: text('description').notNull(),
     status: complaintStatusEnum('status').notNull().default('SUBMITTED'),
@@ -78,10 +86,28 @@ export const citizenComplaints = pgTable(
   },
   (table) => [
     index('idx_citizen_complaints_district_status').on(table.districtCode, table.status),
+    index('idx_citizen_complaints_admin_district_status').on(
+      table.districtCode,
+      table.status,
+      table.submittedAt,
+    ),
+    index('idx_citizen_complaints_local_body_status').on(table.localBodyId, table.status),
     index('idx_citizen_complaints_status_due').on(table.status, table.dueAt),
     index('idx_citizen_complaints_priority_submitted').on(table.priority, table.submittedAt),
     index('idx_citizen_complaints_dept_status').on(table.assignedDepartmentCode, table.status),
     check('chk_citizen_complaints_row_version', sql`${table.rowVersion} >= 1`),
+    check(
+      'chk_citizen_complaints_district_code_format',
+      sql`${table.districtCode} ~ '^TN-[A-Z]{2,4}$'`,
+    ),
+    check(
+      'chk_citizen_complaints_urban_rural',
+      sql`${table.urbanRural} IS NULL OR ${table.urbanRural} IN ('URBAN', 'RURAL')`,
+    ),
+    check(
+      'chk_citizen_complaints_local_body_type',
+      sql`${table.localBodyType} IS NULL OR ${table.localBodyType} IN ('MUNICIPAL_CORPORATION', 'MUNICIPALITY', 'TOWN_PANCHAYAT', 'DISTRICT_PANCHAYAT', 'BLOCK_PANCHAYAT', 'VILLAGE_PANCHAYAT')`,
+    ),
     check(
       'chk_citizen_complaints_attachment_size',
       sql`${table.attachmentSizeBytes} IS NULL OR (${table.attachmentSizeBytes} > 0 AND ${table.attachmentSizeBytes} <= 5242880)`,
