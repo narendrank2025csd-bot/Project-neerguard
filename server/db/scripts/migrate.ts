@@ -1,13 +1,17 @@
 import 'dotenv/config';
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import pg from 'pg';
 import { buildPoolConfig, loadDatabaseParams } from '../config.ts';
+import { computeMigrationChecksum, listMigrationFiles } from '../utils/postgis-migration.ts';
+import { reconcilePostgisIfAvailable } from './enable-postgis.ts';
 
 const MIGRATIONS_DIR = path.resolve(process.cwd(), 'server/db/migrations');
 
 async function runMigrations(): Promise<void> {
+  const args = new Set(process.argv.slice(2));
+  const forcePostgisBackfill = args.has('--reconcile-postgis');
+
   const params = loadDatabaseParams({
     ...process.env,
     SQL_USER: process.env.SQL_ADMIN_USER ?? process.env.SQL_USER,
@@ -26,15 +30,12 @@ async function runMigrations(): Promise<void> {
       );
     `);
 
-    const files = fs
-      .readdirSync(MIGRATIONS_DIR)
-      .filter((file) => /^\d{4}_.+\.sql$/.test(file))
-      .sort();
+    const files = listMigrationFiles(MIGRATIONS_DIR);
 
     for (const filename of files) {
       const fullPath = path.join(MIGRATIONS_DIR, filename);
       const sqlContent = fs.readFileSync(fullPath, 'utf8');
-      const checksum = crypto.createHash('sha256').update(sqlContent).digest('hex');
+      const checksum = computeMigrationChecksum(sqlContent);
 
       const existing = await client.query<{ checksum_sha256: string }>(
         'SELECT checksum_sha256 FROM schema_migrations WHERE filename = $1',
@@ -66,6 +67,10 @@ async function runMigrations(): Promise<void> {
         throw migrationError;
       }
     }
+
+    // Late-PostGIS reconciliation: runs safely after 0000-0006 without editing
+    // already-applied migrations or failing on non-PostGIS instances.
+    await reconcilePostgisIfAvailable(client, { forceBackfill: forcePostgisBackfill });
   } finally {
     client.release();
     await pool.end();

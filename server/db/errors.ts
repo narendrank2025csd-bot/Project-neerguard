@@ -75,14 +75,29 @@ export function wrapDatabaseError(error: unknown, contextMessage: string): Datab
       constraint,
     });
   }
-  if (pgCode === 'ECONNREFUSED' || pgCode === '57P01' || pgCode === '08006') {
+  if (
+    pgCode === 'ECONNREFUSED' ||
+    pgCode === 'ECONNRESET' ||
+    pgCode === 'ETIMEDOUT' ||
+    pgCode === '57P01' ||
+    pgCode === '57P03' ||
+    pgCode === '08000' ||
+    pgCode === '08003' ||
+    pgCode === '08006'
+  ) {
     return new DatabaseError('CONNECTION_ERROR', `${contextMessage}: database unavailable`, {
       cause: error,
       pgCode,
       constraint,
     });
   }
-  if (typeof pgErr.message === 'string' && pgErr.message.includes('audit_logs is append-only')) {
+  if (
+    typeof pgErr.message === 'string' &&
+    (pgErr.message.includes('audit_logs is append-only') ||
+      pgErr.message.includes('complaint_audit_events is append-only') ||
+      pgErr.message.includes('infrastructure_status_history is append-only') ||
+      pgErr.message.includes('data_import_audit_events is append-only'))
+  ) {
     return new DatabaseError('AUDIT_IMMUTABLE', 'Audit logs are immutable and cannot be modified', {
       cause: error,
       pgCode,
@@ -95,4 +110,61 @@ export function wrapDatabaseError(error: unknown, contextMessage: string): Datab
     pgCode,
     constraint,
   });
+}
+
+function readPgErrorMeta(error: unknown): { code?: string; message: string } {
+  const errObj = (typeof error === 'object' && error !== null ? error : {}) as PostgresErrorLike & {
+    cause?: unknown;
+  };
+  const directCode = typeof errObj.code === 'string' ? errObj.code : undefined;
+  const directMessage = typeof errObj.message === 'string' ? errObj.message : '';
+  if (directCode) {
+    return { code: directCode, message: directMessage };
+  }
+  if (errObj.cause && errObj.cause !== error) {
+    const nested = readPgErrorMeta(errObj.cause);
+    return { code: nested.code, message: directMessage || nested.message };
+  }
+  return { code: undefined, message: directMessage };
+}
+
+export function isConnectionError(error: unknown): boolean {
+  if (error instanceof DatabaseError && error.code === 'CONNECTION_ERROR') {
+    return true;
+  }
+  const { code, message } = readPgErrorMeta(error);
+  if (
+    code === 'ECONNREFUSED' ||
+    code === 'ECONNRESET' ||
+    code === 'ETIMEDOUT' ||
+    code === '57P01' ||
+    code === '57P03' ||
+    code === '08000' ||
+    code === '08003' ||
+    code === '08006' ||
+    code === '53300'
+  ) {
+    return true;
+  }
+  return /connection terminated|econnrefused|econnreset|etimedout|database system is shutting down/i.test(
+    message,
+  );
+}
+
+export function isPostgisCapabilityError(error: unknown): boolean {
+  const { code, message } = readPgErrorMeta(error);
+  if (code === '42883' || code === '58P01') {
+    return /st_intersects|st_makeenvelope|st_setsrid|st_geomfromgeojson|postgis|geometry/i.test(
+      message,
+    );
+  }
+  if (code === '42703') {
+    return /\bgeom\b/i.test(message);
+  }
+  if (code === '42704') {
+    return /geometry|postgis/i.test(message);
+  }
+  return /could not access file.*postgis|type "geometry" does not exist|function st_/i.test(
+    message,
+  );
 }

@@ -5,6 +5,11 @@ import type { SupportedLocale } from '../../../shared/enums.ts';
 import { EmptyState, ErrorState } from '../../components/ui/index.ts';
 import type { Messages } from '../../i18n/index.ts';
 import { SectionHeader } from '../dashboard/SectionHeader.tsx';
+import type { OperationalRouteId } from '../../app/route-config.ts';
+import { hasPermission, PERMISSIONS } from '../../../shared/permissions.ts';
+import { CitizenActivityPanel } from './CitizenActivityPanel.tsx';
+import { DataReadinessStrip } from '../data-imports/DataReadinessStrip.tsx';
+import { InfrastructureSummaryStrip } from '../infrastructure-intelligence/InfrastructureSummaryStrip.tsx';
 import { CommandCentreHeader } from './CommandCentreHeader.tsx';
 import { CommandCentreKpis } from './CommandCentreKpis.tsx';
 import { DistrictComparisonTable } from './DistrictComparisonTable.tsx';
@@ -24,10 +29,15 @@ export interface CommandCentreViewProps {
   profile: AuthenticatedUserDto;
   locale: SupportedLocale;
   t: Messages;
+  onNavigate?: (route: OperationalRouteId) => void;
 }
 
-export function CommandCentreView({ profile, locale, t }: CommandCentreViewProps) {
+export function CommandCentreView({ profile, locale, t, onNavigate }: CommandCentreViewProps) {
   const [filters, setFilters] = useState<CommandCentreFilterState>(DEFAULT_FILTERS);
+  const canReadWater = hasPermission(profile.role, PERMISSIONS.WATER_BALANCE_READ);
+  const canReadLeakage = hasPermission(profile.role, PERMISSIONS.LEAKAGE_READ);
+  const canReadGeographic = hasPermission(profile.role, PERMISSIONS.GIS_READ);
+  const canReadComplaints = hasPermission(profile.role, PERMISSIONS.INSPECTIONS_READ);
   const { districts, overview, loading, errorCode, errorMessage, refresh } =
     useCommandCentre(filters);
 
@@ -122,6 +132,24 @@ export function CommandCentreView({ profile, locale, t }: CommandCentreViewProps
           />
         </>
       )}
+
+      {canReadGeographic ? (
+        <DataReadinessStrip t={t} onNavigate={onNavigate} />
+      ) : null}
+
+      {canReadGeographic ? (
+        <InfrastructureSummaryStrip t={t} onNavigate={onNavigate} />
+      ) : null}
+
+      <CitizenActivityPanel
+        locale={locale}
+        t={t}
+        onNavigate={onNavigate}
+        canReadWater={canReadWater}
+        canReadLeakage={canReadLeakage}
+        canReadGeographic={canReadGeographic}
+        canReadComplaints={canReadComplaints}
+      />
     </div>
   );
 }

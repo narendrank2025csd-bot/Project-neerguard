@@ -351,6 +351,7 @@ export function LeakageIntelligenceView({
         loading={dossierLoading}
         canTriage={canTriage}
         canEscalate={canEscalate}
+        actorRole={profile.role}
         locale={locale}
         t={t}
         onOpenChange={setDrawerOpen}

@@ -7,6 +7,8 @@ export type OperationalRouteId =
   | 'leakage_intelligence'
   | 'predictive_analytics'
   | 'geographic_intelligence'
+  | 'infrastructure_intelligence'
+  | 'data_imports'
   | 'maintenance'
   | 'ai_assistant'
   | 'reports'
@@ -42,7 +44,8 @@ export interface OperationalRouteDefinition {
     | 'Users'
     | 'Building2'
     | 'Settings'
-    | 'ScrollText';
+    | 'ScrollText'
+    | 'Database';
 }
 
 /**
@@ -105,6 +108,28 @@ export const OPERATIONAL_ROUTES: readonly OperationalRouteDefinition[] = [
     requiredPermission: PERMISSIONS.GIS_READ,
     targetStage: 9,
     iconName: 'Map',
+  },
+  {
+    id: 'infrastructure_intelligence',
+    moduleNumber: '13',
+    path: '/infrastructure-intelligence',
+    group: 'operations',
+    labelKey: 'infrastructure_intelligence',
+    descriptionKey: 'infrastructure_intelligence',
+    requiredPermission: PERMISSIONS.GIS_READ,
+    targetStage: 13,
+    iconName: 'Building2',
+  },
+  {
+    id: 'data_imports',
+    moduleNumber: '14',
+    path: '/data-imports',
+    group: 'operations',
+    labelKey: 'data_imports',
+    descriptionKey: 'data_imports',
+    requiredPermission: PERMISSIONS.GIS_READ,
+    targetStage: 14,
+    iconName: 'Database',
   },
   {
     id: 'maintenance',

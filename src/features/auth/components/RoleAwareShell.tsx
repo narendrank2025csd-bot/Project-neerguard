@@ -7,8 +7,11 @@ import { findRouteDefinition, type OperationalRouteId } from '../../../app/route
 import { EmptyState } from '../../../components/ui/EmptyState.tsx';
 import { hasPermission, PERMISSIONS } from '../../../../shared/permissions.ts';
 import { CommandCentreView } from '../../command-centre/CommandCentreView.tsx';
+import { ComplaintOperationsView } from '../../complaint-ops/ComplaintOperationsView.tsx';
 import { ModulePlaceholderView } from '../../dashboard/ModulePlaceholderView.tsx';
+import { DataImportsView } from '../../data-imports/DataImportsView.tsx';
 import { GeographicIntelligenceView } from '../../geographic-intelligence/GeographicIntelligenceView.tsx';
+import { InfrastructureIntelligenceView } from '../../infrastructure-intelligence/InfrastructureIntelligenceView.tsx';
 import { LeakageIntelligenceView } from '../../leakage-intelligence/LeakageIntelligenceView.tsx';
 import { WaterIntelligenceView } from '../../water-intelligence/WaterIntelligenceView.tsx';
 import type { Messages } from '../../../i18n/index.ts';
@@ -40,6 +43,7 @@ export function RoleAwareShell({
   const canReadWaterIntelligence = hasPermission(profile.role, PERMISSIONS.WATER_BALANCE_READ);
   const canReadLeakageIntelligence = hasPermission(profile.role, PERMISSIONS.LEAKAGE_READ);
   const canReadGeographic = hasPermission(profile.role, PERMISSIONS.GIS_READ);
+  const canReadInspections = hasPermission(profile.role, PERMISSIONS.INSPECTIONS_READ);
 
   if (!activeRoute || !selectedRoute) {
     return (
@@ -63,13 +67,29 @@ export function RoleAwareShell({
       t={t}
     >
       {selectedRoute.id === 'command_centre' && canReadCommandCentre ? (
-        <CommandCentreView profile={profile} locale={locale} t={t} />
+        <CommandCentreView profile={profile} locale={locale} t={t} onNavigate={setActiveRoute} />
       ) : selectedRoute.id === 'water_intelligence' && canReadWaterIntelligence ? (
         <WaterIntelligenceView profile={profile} locale={locale} t={t} />
       ) : selectedRoute.id === 'leakage_intelligence' && canReadLeakageIntelligence ? (
         <LeakageIntelligenceView profile={profile} locale={locale} t={t} />
       ) : selectedRoute.id === 'geographic_intelligence' && canReadGeographic ? (
-        <GeographicIntelligenceView profile={profile} locale={locale} t={t} />
+        <GeographicIntelligenceView
+          profile={profile}
+          locale={locale}
+          t={t}
+          onNavigate={setActiveRoute}
+        />
+      ) : selectedRoute.id === 'infrastructure_intelligence' && canReadGeographic ? (
+        <InfrastructureIntelligenceView
+          profile={profile}
+          locale={locale}
+          t={t}
+          onNavigate={setActiveRoute}
+        />
+      ) : selectedRoute.id === 'data_imports' && canReadGeographic ? (
+        <DataImportsView profile={profile} locale={locale} t={t} />
+      ) : selectedRoute.id === 'maintenance' && canReadInspections ? (
+        <ComplaintOperationsView profile={profile} locale={locale} t={t} />
       ) : (
         <ModulePlaceholderView route={selectedRoute} profile={profile} t={t} />
       )}

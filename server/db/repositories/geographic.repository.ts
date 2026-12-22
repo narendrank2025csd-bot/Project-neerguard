@@ -14,7 +14,7 @@ import type {
 } from '../../../shared/leakage-prioritisation.ts';
 import { type AccessScope } from '../../../shared/permissions.ts';
 import type { NeerguardDatabase } from '../index.ts';
-import { wrapDatabaseError } from '../errors.ts';
+import { isConnectionError, isPostgisCapabilityError, wrapDatabaseError } from '../errors.ts';
 import {
   distributionZones,
   flowMeters,
@@ -33,11 +33,38 @@ export const GIS_QUERY_LIMITS = {
   pipelinesMax: 1000,
   assetsMax: 1000,
   metersMax: 1000,
+  hotspotsMax: 500,
+  hotspotPageSize: 100,
   fallbackScanDistrictsMax: 200,
   fallbackScanZonesMax: 500,
   fallbackScanPipelinesMax: 2000,
   dataQualityInspectPerTable: 500,
 } as const;
+
+export interface GeographicStoreOptions {
+  /** Injectable clock for deterministic TTL testing (defaults to Date.now). */
+  now?: () => number;
+  /** Cache TTL when PostGIS extension and all geom columns are ready (default 60s). */
+  readyCacheTtlMs?: number;
+  /** Cache TTL when PostGIS extension or geom columns are absent (default 15s for late enablement). */
+  missingCacheTtlMs?: number;
+  /** Backoff TTL after a transient DB/detection error so recovery is fast (default 2s). */
+  errorRetryTtlMs?: number;
+}
+
+const DEFAULT_STORE_TTLS = {
+  readyCacheTtlMs: 60_000,
+  missingCacheTtlMs: 15_000,
+  errorRetryTtlMs: 2_000,
+} as const;
+
+const GEO_TABLES = [
+  'districts',
+  'distribution_zones',
+  'pipeline_segments',
+  'infrastructure_assets',
+  'flow_meters',
+] as const;
 
 function toNumber(v: string | number | null | undefined): number {
   const n = typeof v === 'number' ? v : Number(v);
@@ -212,6 +239,7 @@ export interface GeographicDataset {
 export interface GeographicStore {
   readonly isConfigured: boolean;
   detectSpatialEngine(): Promise<SpatialEngineStatusDto>;
+  resetCapabilitiesCache?(): void;
   countZonesByDistrict(
     scope: AccessScope,
     filters?: Pick<GeographicLoadFilters, 'districtId' | 'zoneId' | 'dataOrigin' | 'includeInactive'>,
@@ -269,6 +297,9 @@ export function createUnconfiguredGeographicStore(): GeographicStore {
     postgisInstalled: false,
     postgisVersion: null,
     srid: 4326,
+    health: 'POSTGIS_UNAVAILABLE',
+    fallbackReason: 'Database is not configured.',
+    degraded: true,
   };
   return {
     isConfigured: false,
@@ -384,12 +415,97 @@ function extractBounds(row: {
   return { minLng, minLat, maxLng, maxLat };
 }
 
-export function createDatabaseGeographicStore(getDb: () => NeerguardDatabase): GeographicStore {
-  let cachedCaps: GeomColumnCapabilities | null = null;
+function createDegradedFallbackCaps(params: {
+  nowIso: string;
+  health: 'POSTGIS_UNAVAILABLE' | 'DETECTION_ERROR';
+  reason: string;
+  postgisInstalled?: boolean;
+  postgisVersion?: string | null;
+}): GeomColumnCapabilities {
+  return {
+    status: {
+      mode: 'FALLBACK_GEOJSON',
+      postgisInstalled: params.postgisInstalled ?? false,
+      postgisVersion: params.postgisVersion ?? null,
+      srid: 4326,
+      health: params.health,
+      fallbackReason: params.reason,
+      lastCheckedAt: params.nowIso,
+      degraded: params.health === 'DETECTION_ERROR',
+    },
+    hasDistrictGeom: false,
+    hasZoneGeom: false,
+    hasPipelineGeom: false,
+    hasAssetGeom: false,
+    hasMeterGeom: false,
+  };
+}
 
-  async function detectCapabilities(): Promise<GeomColumnCapabilities> {
-    if (cachedCaps) return cachedCaps;
+export function createDatabaseZoneParentResolver(
+  getDb: () => NeerguardDatabase,
+): (zoneId: string) => Promise<string | undefined> {
+  return async (zoneId: string) => {
+    try {
+      const db = getDb();
+      const rows = await db
+        .select({ districtId: distributionZones.districtId })
+        .from(distributionZones)
+        .where(eq(distributionZones.id, zoneId))
+        .limit(1);
+      return rows[0]?.districtId;
+    } catch {
+      return undefined;
+    }
+  };
+}
+
+export function createDatabaseGeographicStore(
+  getDb: () => NeerguardDatabase,
+  options: GeographicStoreOptions = {},
+): GeographicStore {
+  const now = options.now ?? (() => Date.now());
+  const readyCacheTtlMs = options.readyCacheTtlMs ?? DEFAULT_STORE_TTLS.readyCacheTtlMs;
+  const missingCacheTtlMs = options.missingCacheTtlMs ?? DEFAULT_STORE_TTLS.missingCacheTtlMs;
+  const errorRetryTtlMs = options.errorRetryTtlMs ?? DEFAULT_STORE_TTLS.errorRetryTtlMs;
+
+  let cachedEntry: { caps: GeomColumnCapabilities; expiresAt: number } | null = null;
+  let inflightProbe: Promise<GeomColumnCapabilities> | null = null;
+
+  function cacheCaps(caps: GeomColumnCapabilities, ttlMs: number): GeomColumnCapabilities {
+    cachedEntry = { caps, expiresAt: now() + ttlMs };
+    return caps;
+  }
+
+  function invalidateCapabilities(): void {
+    cachedEntry = null;
+  }
+
+  function markSpatialDegraded(reason: string, postgisVersion: string | null): GeomColumnCapabilities {
+    return cacheCaps(
+      {
+        status: {
+          mode: 'FALLBACK_GEOJSON',
+          postgisInstalled: false,
+          postgisVersion,
+          srid: 4326,
+          health: 'DETECTION_ERROR',
+          fallbackReason: reason,
+          lastCheckedAt: new Date(now()).toISOString(),
+          degraded: true,
+        },
+        hasDistrictGeom: false,
+        hasZoneGeom: false,
+        hasPipelineGeom: false,
+        hasAssetGeom: false,
+        hasMeterGeom: false,
+      },
+      errorRetryTtlMs,
+    );
+  }
+
+  async function runCapabilityProbe(): Promise<GeomColumnCapabilities> {
     const db = getDb();
+    const checkedAtIso = new Date(now()).toISOString();
     try {
       const extRes = await db.execute(sql`
         SELECT extversion
@@ -398,20 +514,15 @@ export function createDatabaseGeographicStore(getDb: () => NeerguardDatabase): G
         LIMIT 1
       `);
       if (extRes.rows.length === 0) {
-        cachedCaps = {
-          status: {
-            mode: 'FALLBACK_GEOJSON',
-            postgisInstalled: false,
-            postgisVersion: null,
-            srid: 4326,
-          },
-          hasDistrictGeom: false,
-          hasZoneGeom: false,
-          hasPipelineGeom: false,
-          hasAssetGeom: false,
-          hasMeterGeom: false,
-        };
-        return cachedCaps;
+        return cacheCaps(
+          createDegradedFallbackCaps({
+            nowIso: checkedAtIso,
+            health: 'POSTGIS_UNAVAILABLE',
+            reason:
+              'PostGIS extension is not installed on this PostgreSQL instance; operating in bounded GeoJSON fallback mode.',
+          }),
+          missingCacheTtlMs,
+        );
       }
 
       const postgisVersion = String((extRes.rows[0] as { extversion?: string }).extversion ?? '');
@@ -431,13 +542,45 @@ export function createDatabaseGeographicStore(getDb: () => NeerguardDatabase): G
       const tablesWithGeom = new Set(
         colRes.rows.map((r) => String((r as { table_name: string }).table_name)),
       );
+      const missingTables = GEO_TABLES.filter((t) => !tablesWithGeom.has(t));
 
-      cachedCaps = {
+      if (tablesWithGeom.size === 0) {
+        return cacheCaps(
+          {
+            status: {
+              mode: 'FALLBACK_GEOJSON',
+              postgisInstalled: true,
+              postgisVersion: postgisVersion || null,
+              srid: 4326,
+              health: 'POSTGIS_SCHEMA_MISSING',
+              fallbackReason:
+                'PostGIS extension is installed, but SRID 4326 geom columns are missing. Run late-PostGIS reconciliation (npm run db:postgis:enable).',
+              lastCheckedAt: checkedAtIso,
+              degraded: true,
+            },
+            hasDistrictGeom: false,
+            hasZoneGeom: false,
+            hasPipelineGeom: false,
+            hasAssetGeom: false,
+            hasMeterGeom: false,
+          },
+          missingCacheTtlMs,
+        );
+      }
+
+      const hasAllGeom = missingTables.length === 0;
+      const caps: GeomColumnCapabilities = {
         status: {
-          mode: tablesWithGeom.size > 0 ? 'POSTGIS' : 'FALLBACK_GEOJSON',
+          mode: 'POSTGIS',
           postgisInstalled: true,
           postgisVersion: postgisVersion || null,
           srid: 4326,
+          health: hasAllGeom ? 'POSTGIS_READY' : 'POSTGIS_SCHEMA_MISSING',
+          fallbackReason: hasAllGeom
+            ? null
+            : `Partial PostGIS schema detected; missing geom column on: ${missingTables.join(', ')}. Run npm run db:postgis:enable.`,
+          lastCheckedAt: checkedAtIso,
+          degraded: !hasAllGeom,
         },
         hasDistrictGeom: tablesWithGeom.has('districts'),
         hasZoneGeom: tablesWithGeom.has('distribution_zones'),
@@ -445,27 +588,71 @@ export function createDatabaseGeographicStore(getDb: () => NeerguardDatabase): G
         hasAssetGeom: tablesWithGeom.has('infrastructure_assets'),
         hasMeterGeom: tablesWithGeom.has('flow_meters'),
       };
-      return cachedCaps;
-    } catch {
-      cachedCaps = {
-        status: {
-          mode: 'FALLBACK_GEOJSON',
-          postgisInstalled: false,
-          postgisVersion: null,
-          srid: 4326,
-        },
-        hasDistrictGeom: false,
-        hasZoneGeom: false,
-        hasPipelineGeom: false,
-        hasAssetGeom: false,
-        hasMeterGeom: false,
-      };
-      return cachedCaps;
+      return cacheCaps(caps, hasAllGeom ? readyCacheTtlMs : missingCacheTtlMs);
+    } catch (err) {
+      const reason = isConnectionError(err)
+        ? 'Database connection interrupted during PostGIS capability check; falling back temporarily and will retry automatically.'
+        : 'PostGIS capability detection query failed; operating in degraded fallback mode until recovery probe succeeds.';
+      return cacheCaps(
+        createDegradedFallbackCaps({
+          nowIso: checkedAtIso,
+          health: 'DETECTION_ERROR',
+          reason,
+        }),
+        errorRetryTtlMs,
+      );
+    }
+  }
+
+  async function detectCapabilities(): Promise<GeomColumnCapabilities> {
+    if (cachedEntry && now() < cachedEntry.expiresAt) {
+      return cachedEntry.caps;
+    }
+    if (!inflightProbe) {
+      inflightProbe = runCapabilityProbe().finally(() => {
+        inflightProbe = null;
+      });
+    }
+    return inflightProbe;
+  }
+
+  async function executeWithSpatialRecovery<T>(
+    label: string,
+    hasGeom: (caps: GeomColumnCapabilities) => boolean,
+    run: (caps: GeomColumnCapabilities) => Promise<T>,
+  ): Promise<T> {
+    const caps = await detectCapabilities();
+    try {
+      return await run(caps);
+    } catch (err) {
+      if (isConnectionError(err)) {
+        invalidateCapabilities();
+        throw wrapDatabaseError(err, label);
+      }
+      if (hasGeom(caps) && isPostgisCapabilityError(err)) {
+        const degradedCaps = markSpatialDegraded(
+          `PostGIS spatial query failed during ${label}; retried once using bounded GeoJSON fallback.`,
+          caps.status.postgisVersion,
+        );
+        try {
+          return await run(degradedCaps);
+        } catch (fallbackErr) {
+          if (isConnectionError(fallbackErr)) {
+            invalidateCapabilities();
+          }
+          throw wrapDatabaseError(fallbackErr, label);
+        }
+      }
+      throw wrapDatabaseError(err, label);
     }
   }
 
   return {
     isConfigured: true,
+
+    resetCapabilitiesCache() {
+      invalidateCapabilities();
+    },
 
     async detectSpatialEngine() {
       const caps = await detectCapabilities();
@@ -499,15 +686,23 @@ export function createDatabaseGeographicStore(getDb: () => NeerguardDatabase): G
         }
         return counts;
       } catch (err) {
+        if (isConnectionError(err)) invalidateCapabilities();
         throw wrapDatabaseError(err, 'count geographic zones by district');
       }
     },
 
     async aggregateOverview(scope, filters = {}) {
       if (hasEmptyScope(scope)) return { ...EMPTY_OVERVIEW_AGG };
-      try {
-        const db = getDb();
-        const caps = await detectCapabilities();
+      return executeWithSpatialRecovery(
+        'aggregate geographic overview',
+        (c) =>
+          c.hasDistrictGeom ||
+          c.hasZoneGeom ||
+          c.hasPipelineGeom ||
+          c.hasAssetGeom ||
+          c.hasMeterGeom,
+        async (caps) => {
+          const db = getDb();
 
         const distConds: SQL[] = [];
         const distScope = buildDistrictScopeCondition(scope);
@@ -660,9 +855,8 @@ export function createDatabaseGeographicStore(getDb: () => NeerguardDatabase): G
           bounds: mergeBounds([z ? extractBounds(z) : null, d ? extractBounds(d) : null]),
           originsPresent,
         };
-      } catch (err) {
-        throw wrapDatabaseError(err, 'aggregate geographic overview');
-      }
+        },
+      );
     },
 
     async aggregateDataQuality(scope, filters = {}) {
@@ -675,9 +869,16 @@ export function createDatabaseGeographicStore(getDb: () => NeerguardDatabase): G
           meters: { ...EMPTY_TABLE_QUALITY },
         };
       }
-      try {
-        const db = getDb();
-        const caps = await detectCapabilities();
+      return executeWithSpatialRecovery(
+        'aggregate geographic data quality',
+        (c) =>
+          c.hasDistrictGeom ||
+          c.hasZoneGeom ||
+          c.hasPipelineGeom ||
+          c.hasAssetGeom ||
+          c.hasMeterGeom,
+        async (caps) => {
+          const db = getDb();
         const { minLng, minLat, maxLng, maxLat } = TN_BOUNDS;
 
         const distConds: SQL[] = [];
@@ -806,17 +1007,18 @@ export function createDatabaseGeographicStore(getDb: () => NeerguardDatabase): G
           assets: toTableAgg(aAgg[0]),
           meters: toTableAgg(mAgg[0]),
         };
-      } catch (err) {
-        throw wrapDatabaseError(err, 'aggregate geographic data quality');
-      }
+        },
+      );
     },
 
     async loadDistricts(scope, filters = {}) {
       if (hasEmptyScope(scope)) return [];
       if (filters.ids && filters.ids.length === 0) return [];
-      try {
-        const db = getDb();
-        const caps = await detectCapabilities();
+      return executeWithSpatialRecovery(
+        'load geographic districts',
+        (c) => c.hasDistrictGeom,
+        async (caps) => {
+          const db = getDb();
         const conds: SQL[] = [];
         const scopeCond = buildDistrictScopeCondition(scope);
         if (scopeCond) conds.push(scopeCond);
@@ -881,17 +1083,18 @@ export function createDatabaseGeographicStore(getDb: () => NeerguardDatabase): G
           hasPostgisGeom: Boolean(r.hasPostgisGeom),
           dataOrigin: r.dataOrigin,
         }));
-      } catch (err) {
-        throw wrapDatabaseError(err, 'load geographic districts');
-      }
+        },
+      );
     },
 
     async loadZones(scope, filters = {}) {
       if (hasEmptyScope(scope)) return [];
       if (filters.ids && filters.ids.length === 0) return [];
-      try {
-        const db = getDb();
-        const caps = await detectCapabilities();
+      return executeWithSpatialRecovery(
+        'load geographic zones',
+        (c) => c.hasZoneGeom,
+        async (caps) => {
+          const db = getDb();
         const conds: SQL[] = [];
         const scopeCond = buildZoneScopeCondition(scope);
         if (scopeCond) conds.push(scopeCond);
@@ -971,17 +1174,18 @@ export function createDatabaseGeographicStore(getDb: () => NeerguardDatabase): G
           hasPostgisGeom: Boolean(r.hasPostgisGeom),
           dataOrigin: r.dataOrigin,
         }));
-      } catch (err) {
-        throw wrapDatabaseError(err, 'load geographic zones');
-      }
+        },
+      );
     },
 
     async loadPipelines(scope, filters = {}) {
       if (hasEmptyScope(scope)) return [];
       if (filters.ids && filters.ids.length === 0) return [];
-      try {
-        const db = getDb();
-        const caps = await detectCapabilities();
+      return executeWithSpatialRecovery(
+        'load pipeline segments',
+        (c) => c.hasPipelineGeom,
+        async (caps) => {
+          const db = getDb();
         const conds: SQL[] = [];
         const scopeCond = buildZoneScopeCondition(scope);
         if (scopeCond) conds.push(scopeCond);
@@ -1054,17 +1258,18 @@ export function createDatabaseGeographicStore(getDb: () => NeerguardDatabase): G
           hasPostgisGeom: Boolean(r.hasPostgisGeom),
           dataOrigin: r.dataOrigin,
         }));
-      } catch (err) {
-        throw wrapDatabaseError(err, 'load pipeline segments');
-      }
+        },
+      );
     },
 
     async loadAssets(scope, filters = {}) {
       if (hasEmptyScope(scope)) return [];
       if (filters.ids && filters.ids.length === 0) return [];
-      try {
-        const db = getDb();
-        const caps = await detectCapabilities();
+      return executeWithSpatialRecovery(
+        'load infrastructure assets',
+        (c) => c.hasAssetGeom,
+        async (caps) => {
+          const db = getDb();
         const conds: SQL[] = [];
         const scopeCond = buildZoneScopeCondition(scope);
         if (scopeCond) conds.push(scopeCond);
@@ -1136,17 +1341,18 @@ export function createDatabaseGeographicStore(getDb: () => NeerguardDatabase): G
           hasPostgisGeom: Boolean(r.hasPostgisGeom),
           dataOrigin: r.dataOrigin,
         }));
-      } catch (err) {
-        throw wrapDatabaseError(err, 'load infrastructure assets');
-      }
+        },
+      );
     },
 
     async loadMeters(scope, filters = {}) {
       if (hasEmptyScope(scope)) return [];
       if (filters.ids && filters.ids.length === 0) return [];
-      try {
-        const db = getDb();
-        const caps = await detectCapabilities();
+      return executeWithSpatialRecovery(
+        'load flow meters',
+        (c) => c.hasMeterGeom,
+        async (caps) => {
+          const db = getDb();
         const conds: SQL[] = [];
         const scopeCond = buildZoneScopeCondition(scope);
         if (scopeCond) conds.push(scopeCond);
@@ -1216,9 +1422,8 @@ export function createDatabaseGeographicStore(getDb: () => NeerguardDatabase): G
           hasPostgisGeom: Boolean(r.hasPostgisGeom),
           dataOrigin: r.dataOrigin,
         }));
-      } catch (err) {
-        throw wrapDatabaseError(err, 'load flow meters');
-      }
+        },
+      );
     },
   };
 }

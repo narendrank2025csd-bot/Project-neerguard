@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Clock, ShieldAlert } from 'lucide-react';
-import type { AnomalyStatus, LossCauseCategory, SupportedLocale } from '../../../shared/enums.ts';
+import type { AnomalyStatus, LossCauseCategory, SupportedLocale, UserRole } from '../../../shared/enums.ts';
 import type { LeakageCaseDossierDto } from '../../../shared/leakage-intelligence.ts';
 import { Badge } from '../../components/ui/Badge.tsx';
 import { Button } from '../../components/ui/Button.tsx';
@@ -9,6 +9,7 @@ import type { Messages } from '../../i18n/index.ts';
 import { AssessmentEditor } from './AssessmentEditor.tsx';
 import { ConflictReviewPanel } from './ConflictReviewPanel.tsx';
 import { EscalateDialog } from './EscalateDialog.tsx';
+import { IncidentAssetLinkPanel } from '../infrastructure-intelligence/IncidentAssetLinkPanel.tsx';
 import { TriageActionDialog } from './TriageActionDialog.tsx';
 
 export interface LeakageCaseDrawerProps {
@@ -17,6 +18,7 @@ export interface LeakageCaseDrawerProps {
   loading: boolean;
   canTriage: boolean;
   canEscalate: boolean;
+  actorRole?: UserRole | null;
   locale: SupportedLocale;
   t: Messages;
   onOpenChange: (open: boolean) => void;
@@ -39,6 +41,7 @@ export function LeakageCaseDrawer({
   loading,
   canTriage,
   canEscalate,
+  actorRole = null,
   locale,
   t,
   onOpenChange,
@@ -252,12 +255,19 @@ export function LeakageCaseDrawer({
                         : '—'}
                     </strong>
                   </div>
-                  <div>
+                  <div className="text-ink-secondary">
                     {t.leakageIntelligence.fields.lastCalibrated}:{' '}
                     {dossier.assetContext.lastCalibratedAt ?? '—'}
                   </div>
                 </div>
               </div>
+
+              <IncidentAssetLinkPanel
+                incidentType="LEAKAGE"
+                incidentRef={dossier.caseItem.id}
+                actorRole={actorRole}
+                t={t}
+              />
 
               <AssessmentEditor
                 assessments={dossier.assessments}

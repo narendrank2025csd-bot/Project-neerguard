@@ -4,21 +4,36 @@ import { getPermissionsForRole, type AccessScope } from '../../shared/permission
 import type { VerifiedIdentity } from '../auth/token-verification.ts';
 import type { ProvisionedUserRecord, UserProvisioner } from '../auth/user-provisioning.ts';
 
+function normalizeScopeIds(ids: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of ids) {
+    const trimmed = typeof raw === 'string' ? raw.trim() : '';
+    if (trimmed.length === 0 || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+  }
+  return out;
+}
+
 export function buildAccessScope(
   user: ProvisionedUserRecord,
   assignments: { districtIds: string[]; zoneIds: string[] },
 ): AccessScope {
+  const districtIds = normalizeScopeIds(assignments.districtIds);
+  const zoneIds = normalizeScopeIds(assignments.zoneIds);
+
   // Explicit statewide oversight is granted only to approved GOV_ADMIN accounts
-  // that have no narrowing district/zone restriction, or explicitly configured.
+  // that have no narrowing district/zone restriction.
   const hasStatewideRead =
     user.status === 'APPROVED' &&
     user.role === 'GOV_ADMIN' &&
-    assignments.districtIds.length === 0 &&
-    assignments.zoneIds.length === 0;
+    districtIds.length === 0 &&
+    zoneIds.length === 0;
 
   return {
-    districtIds: assignments.districtIds,
-    zoneIds: assignments.zoneIds,
+    districtIds,
+    zoneIds,
     hasStatewideRead,
   };
 }

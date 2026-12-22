@@ -1,5 +1,6 @@
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
+import { AppError } from '../middleware/error-handler.ts';
 import { buildPoolConfig, loadDatabaseParams } from './config.ts';
 import { wrapDatabaseError } from './errors.ts';
 import * as schema from './schema/index.ts';
@@ -43,7 +44,45 @@ export async function withTransaction<T>(
   try {
     return await getDb().transaction(work);
   } catch (error) {
+    if (error instanceof AppError) {
+      throw error;
+    }
     throw wrapDatabaseError(error, contextLabel);
+  }
+}
+
+export interface DatabaseHealthStatus {
+  reachable: boolean;
+  complaintsSchemaReady: boolean;
+  latencyMs: number | null;
+}
+
+/**
+ * Safe database readiness probe exposing zero connection strings, hostnames, or credentials.
+ */
+export async function checkDatabaseHealth(): Promise<DatabaseHealthStatus> {
+  const startedAt = Date.now();
+  try {
+    const pool = getPool();
+    await pool.query('SELECT 1');
+    const schemaCheck = await pool.query<{ exists: boolean }>(
+      `SELECT EXISTS (
+         SELECT 1
+         FROM information_schema.tables
+         WHERE table_schema = 'public' AND table_name = 'citizen_complaints'
+       ) AS exists`,
+    );
+    return {
+      reachable: true,
+      complaintsSchemaReady: Boolean(schemaCheck.rows[0]?.exists),
+      latencyMs: Date.now() - startedAt,
+    };
+  } catch {
+    return {
+      reachable: false,
+      complaintsSchemaReady: false,
+      latencyMs: null,
+    };
   }
 }
 

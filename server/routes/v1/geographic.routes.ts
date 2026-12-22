@@ -9,6 +9,7 @@ import {
   geographicWaterOverlaysQuerySchema,
   geographicZonesQuerySchema,
 } from '../../../shared/geographic-intelligence.ts';
+import { resolveDefaultJurisdiction } from '../../../shared/jurisdiction.ts';
 import { PERMISSIONS } from '../../../shared/permissions.ts';
 import type { TokenVerifier } from '../../auth/token-verification.ts';
 import { createAuthenticateMiddleware } from '../../middleware/authenticate.ts';
@@ -17,11 +18,7 @@ import { AppError } from '../../middleware/error-handler.ts';
 import { createRequireApprovedUserMiddleware } from '../../middleware/require-approved-user.ts';
 import type { AuthenticationService } from '../../services/authentication.service.ts';
 import type { GeographicIntelligenceService } from '../../services/geographic-intelligence.service.ts';
-import {
-  checkDistrictAccess,
-  checkZoneAccess,
-  type SecurityAuditRecorder,
-} from '../../services/permissions.service.ts';
+import type { SecurityAuditRecorder } from '../../services/permissions.service.ts';
 
 /**
  * Stage 9 Geographic Intelligence API routes (`/api/v1/geographic`).
@@ -78,17 +75,57 @@ export function createGeographicIntelligenceRouter(deps: {
     }
 
     const scope = req.accessScope!;
-    if (parsed.data.districtId && !checkDistrictAccess(scope, parsed.data.districtId)) {
+    const parentDistrictId =
+      parsed.data.zoneId && deps.resolveZoneParentDistrict
+        ? await deps.resolveZoneParentDistrict(parsed.data.zoneId)
+        : undefined;
+
+    const resolution = resolveDefaultJurisdiction({
+      authenticated: Boolean(req.currentUser),
+      status: req.currentUser?.status,
+      role: req.currentUser?.role,
+      scope,
+      requiredPermission: PERMISSIONS.GIS_READ,
+      requestedDistrictId: parsed.data.districtId,
+      requestedZoneId: parsed.data.zoneId,
+      requestedZoneParentDistrictId: parentDistrictId,
+    });
+
+    if (resolution.status === 'UNAUTHORIZED') {
+      const resourceType = parsed.data.zoneId ? 'distribution_zones' : 'districts';
+      const resourceId = parsed.data.zoneId ?? parsed.data.districtId ?? null;
       await deps.auditRecorder.record({
         actorUserId: req.currentUser?.id ?? null,
         actorRoleSnapshot: req.currentUser?.role ?? 'UNASSIGNED',
         action: 'GIS_ACCESS_DENIED',
-        resourceType: 'districts',
-        resourceId: parsed.data.districtId,
+        resourceType,
+        resourceId,
         outcome: 'DENY',
         requestId: req.requestId ?? null,
         ipAddress: req.ip ?? null,
+        metadataJson: { reason: resolution.reason },
       });
+
+      if (resolution.reason === 'MISMATCHED_DISTRICT_ZONE') {
+        next(
+          new AppError(
+            403,
+            'JURISDICTION_MISMATCH',
+            'The requested zone does not belong to the requested district.',
+          ),
+        );
+        return null;
+      }
+      if (resolution.reason === 'ZONE_ACCESS_DENIED') {
+        next(
+          new AppError(
+            403,
+            'ZONE_ACCESS_DENIED',
+            'You are not authorised to view geographic intelligence for this zone.',
+          ),
+        );
+        return null;
+      }
       next(
         new AppError(
           403,
@@ -99,34 +136,48 @@ export function createGeographicIntelligenceRouter(deps: {
       return null;
     }
 
-    if (parsed.data.zoneId) {
-      const parentDistrictId = deps.resolveZoneParentDistrict
-        ? await deps.resolveZoneParentDistrict(parsed.data.zoneId)
-        : undefined;
-      if (!checkZoneAccess(scope, parsed.data.zoneId, parentDistrictId)) {
-        await deps.auditRecorder.record({
-          actorUserId: req.currentUser?.id ?? null,
-          actorRoleSnapshot: req.currentUser?.role ?? 'UNASSIGNED',
-          action: 'GIS_ACCESS_DENIED',
-          resourceType: 'distribution_zones',
-          resourceId: parsed.data.zoneId,
-          outcome: 'DENY',
-          requestId: req.requestId ?? null,
-          ipAddress: req.ip ?? null,
-        });
-        next(
-          new AppError(
-            403,
-            'ZONE_ACCESS_DENIED',
-            'You are not authorised to view geographic intelligence for this zone.',
-          ),
-        );
-        return null;
-      }
+    if (resolution.status === 'MISSING') {
+      await deps.auditRecorder.record({
+        actorUserId: req.currentUser?.id ?? null,
+        actorRoleSnapshot: req.currentUser?.role ?? 'UNASSIGNED',
+        action: 'GIS_ACCESS_DENIED',
+        resourceType: 'jurisdiction',
+        resourceId: null,
+        outcome: 'DENY',
+        requestId: req.requestId ?? null,
+        ipAddress: req.ip ?? null,
+        metadataJson: { reason: resolution.reason },
+      });
+      next(
+        new AppError(
+          403,
+          'JURISDICTION_NOT_ASSIGNED',
+          'No jurisdiction is assigned to this account. Contact an administrator before accessing geographic intelligence.',
+        ),
+      );
+      return null;
     }
 
     return parsed.data;
   }
+
+  router.get('/jurisdiction-context', async (req, res, next) => {
+    try {
+      const resolution = resolveDefaultJurisdiction({
+        authenticated: Boolean(req.currentUser),
+        status: req.currentUser?.status,
+        role: req.currentUser?.role,
+        scope: req.accessScope,
+        requiredPermission: PERMISSIONS.GIS_READ,
+      });
+      res.status(200).json({
+        data: resolution,
+        meta: makeMeta(req, 'SYSTEM'),
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
 
   router.get('/overview', async (req, res, next) => {
     try {

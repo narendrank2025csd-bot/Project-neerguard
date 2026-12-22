@@ -12,10 +12,14 @@ import {
   type TokenVerifier,
 } from '../../auth/token-verification.ts';
 import { createDatabaseUserProvisioner } from '../../auth/user-provisioning.ts';
-import { getDb, withTransaction } from '../../db/index.ts';
+import { checkDatabaseHealth, getDb, withTransaction } from '../../db/index.ts';
 import { createDatabaseCommandCentreStore } from '../../db/repositories/command-centre.repository.ts';
+import { createPostgresComplaintRepository } from '../../db/repositories/complaints.repository.ts';
+import { createPostgresDataImportRepository } from '../../db/repositories/data-imports.repository.ts';
+import { createPostgresInfrastructureRepository } from '../../db/repositories/infrastructure-intelligence.repository.ts';
 import {
   createDatabaseGeographicStore,
+  createDatabaseZoneParentResolver,
   createUnconfiguredGeographicStore,
 } from '../../db/repositories/geographic.repository.ts';
 import { createDatabaseLeakageIntelligenceStore } from '../../db/repositories/leakage-intelligence.repository.ts';
@@ -46,12 +50,19 @@ import {
   WaterIntelligenceService,
   createUnconfiguredWaterIntelligenceStore,
 } from '../../services/water-intelligence.service.ts';
+import { CitizenPortalService } from '../../services/citizen-portal.service.ts';
+import { DataImportsService } from '../../services/data-imports.service.ts';
+import { InfrastructureIntelligenceService } from '../../services/infrastructure-intelligence.service.ts';
 import { createAdminUsersRouter } from './admin/users.routes.ts';
 import { createAuthRouter } from './auth.routes.ts';
 import { createCommandCentreRouter } from './command-centre.routes.ts';
+import { createComplaintsOpsRouter } from './complaints.routes.ts';
+import { createDataImportsRouter } from './data-imports.routes.ts';
 import { createGeographicIntelligenceRouter } from './geographic.routes.ts';
+import { createInfrastructureIntelligenceRouter } from './infrastructure.routes.ts';
 import { createJurisdictionGuardRouter } from './jurisdiction.routes.ts';
 import { createLeakageIntelligenceRouter } from './leakage-intelligence.routes.ts';
+import { createPublicPortalRouter } from './public.routes.ts';
 import { createWaterIntelligenceRouter } from './water-intelligence.routes.ts';
 
 export interface V1RouterDependencies {
@@ -62,6 +73,9 @@ export interface V1RouterDependencies {
   waterIntelligenceService?: WaterIntelligenceService;
   leakageService?: LeakageIntelligenceService;
   geographicService?: GeographicIntelligenceService;
+  infrastructureService?: InfrastructureIntelligenceService;
+  dataImportsService?: DataImportsService;
+  citizenPortalService?: CitizenPortalService;
   auditRecorder?: SecurityAuditRecorder;
   resolveZoneParentDistrict?: (zoneId: string) => Promise<string | undefined>;
 }
@@ -105,9 +119,34 @@ export function createV1Router(env: AppEnv, deps: V1RouterDependencies = {}): Ro
       waterIntelligenceService,
       leakageService,
     );
+  const citizenPortalService =
+    deps.citizenPortalService ??
+    new CitizenPortalService(
+      dbConfigured
+        ? createPostgresComplaintRepository(getDb, withTransaction)
+        : undefined,
+    );
+  const infrastructureService =
+    deps.infrastructureService ??
+    new InfrastructureIntelligenceService(
+      dbConfigured
+        ? createPostgresInfrastructureRepository(getDb, withTransaction)
+        : undefined,
+    );
+  const dataImportsService =
+    deps.dataImportsService ??
+    new DataImportsService(
+      infrastructureService,
+      dbConfigured
+        ? createPostgresDataImportRepository(getDb, withTransaction)
+        : undefined,
+    );
   const auditRecorder =
     deps.auditRecorder ??
     (dbConfigured ? createDatabaseAuditRecorder() : consoleFallbackAuditRecorder);
+  const resolveZoneParentDistrict =
+    deps.resolveZoneParentDistrict ??
+    (dbConfigured ? createDatabaseZoneParentResolver(getDb) : undefined);
 
   router.get('/health', (req, res) => {
     const payload: ApiSuccessResponse<{
@@ -129,6 +168,43 @@ export function createV1Router(env: AppEnv, deps: V1RouterDependencies = {}): Ro
       },
     };
     res.status(200).json(payload);
+  });
+
+  router.get('/health/db', async (req, res) => {
+    const persistenceMode = citizenPortalService.getPersistenceMode();
+    if (!dbConfigured) {
+      res.status(200).json({
+        data: {
+          configured: false,
+          reachable: false,
+          complaintsSchemaReady: false,
+          complaintPersistenceMode: persistenceMode,
+          latencyMs: null,
+        },
+        meta: {
+          requestId: req.requestId ?? 'unknown',
+          generatedAt: new Date().toISOString(),
+          dataOrigin: 'SYSTEM',
+        },
+      });
+      return;
+    }
+
+    const probe = await checkDatabaseHealth();
+    res.status(probe.reachable ? 200 : 503).json({
+      data: {
+        configured: true,
+        reachable: probe.reachable,
+        complaintsSchemaReady: probe.complaintsSchemaReady,
+        complaintPersistenceMode: persistenceMode,
+        latencyMs: probe.latencyMs,
+      },
+      meta: {
+        requestId: req.requestId ?? 'unknown',
+        generatedAt: new Date().toISOString(),
+        dataOrigin: 'SYSTEM',
+      },
+    });
   });
 
   router.get('/meta/architecture', (req, res) => {
@@ -163,6 +239,16 @@ export function createV1Router(env: AppEnv, deps: V1RouterDependencies = {}): Ro
     res.status(200).json(payload);
   });
 
+  router.use('/public', createPublicPortalRouter({ citizenPortalService }));
+  router.use(
+    '/complaints',
+    createComplaintsOpsRouter({
+      tokenVerifier,
+      authService,
+      citizenPortalService,
+      auditRecorder,
+    }),
+  );
   router.use('/auth', createAuthRouter({ tokenVerifier, authService, auditRecorder }));
   router.use(
     '/command-centre',
@@ -198,7 +284,25 @@ export function createV1Router(env: AppEnv, deps: V1RouterDependencies = {}): Ro
       authService,
       geographicService,
       auditRecorder,
-      resolveZoneParentDistrict: deps.resolveZoneParentDistrict,
+      resolveZoneParentDistrict,
+    }),
+  );
+  router.use(
+    '/infrastructure',
+    createInfrastructureIntelligenceRouter({
+      tokenVerifier,
+      authService,
+      infrastructureService,
+      auditRecorder,
+    }),
+  );
+  router.use(
+    '/data-imports',
+    createDataImportsRouter({
+      tokenVerifier,
+      authService,
+      dataImportsService,
+      auditRecorder,
     }),
   );
   router.use(
@@ -216,7 +320,7 @@ export function createV1Router(env: AppEnv, deps: V1RouterDependencies = {}): Ro
       tokenVerifier,
       authService,
       auditRecorder,
-      resolveZoneParentDistrict: deps.resolveZoneParentDistrict,
+      resolveZoneParentDistrict,
     }),
   );
 

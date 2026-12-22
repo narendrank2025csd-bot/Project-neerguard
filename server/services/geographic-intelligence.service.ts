@@ -40,7 +40,7 @@ import {
   type GisInfrastructureLayer,
   type GisWaterOverlayMetric,
 } from '../../shared/geographic-intelligence.ts';
-import type { AccessScope } from '../../shared/permissions.ts';
+import { canAccessZone, type AccessScope } from '../../shared/permissions.ts';
 import {
   deriveProvenanceView,
   type ProvenanceViewDto,
@@ -124,6 +124,97 @@ export class GeographicIntelligenceService {
     }
   }
 
+  /**
+   * Re-reads spatial engine status after queries when the initial probe reported POSTGIS.
+   * Ensures any mid-flight degradation to FALLBACK_GEOJSON is faithfully surfaced.
+   */
+  private async resolveFinalSpatialEngine(
+    initial: Awaited<ReturnType<GeographicStore['detectSpatialEngine']>>,
+  ) {
+    if (initial.mode !== 'POSTGIS') return initial;
+    return this.store.detectSpatialEngine();
+  }
+
+  private async loadBoundedLeakageCases(
+    scope: AccessScope,
+    query: {
+      districtId?: string;
+      zoneId?: string;
+      dataOrigin?: DataOrigin;
+      priorityBand?: GeographicLeakageHotspotsQuery['priorityBand'];
+      status?: GeographicLeakageHotspotsQuery['status'];
+      confirmedOnly?: boolean;
+      hasConflictOnly?: boolean;
+    },
+    maxCases: number,
+  ) {
+    if (!this.leakageService) {
+      return {
+        items: [],
+        totalMatching: 0,
+        duplicateCount: 0,
+        truncated: false,
+      };
+    }
+
+    const pageSize = Math.min(GIS_QUERY_LIMITS.hotspotPageSize, maxCases);
+    const maxPages = Math.max(1, Math.ceil(maxCases / pageSize));
+    const seenIds = new Set<string>();
+    const items: Array<Awaited<ReturnType<LeakageIntelligenceService['getCases']>>['items'][number]> = [];
+    let totalMatching = 0;
+    let duplicateCount = 0;
+    let totalPages = 1;
+    let page = 1;
+
+    while (page <= maxPages && page <= totalPages && items.length < maxCases) {
+      const pageRes = await this.leakageService.getCases(scope, {
+        districtId: query.districtId,
+        zoneId: query.zoneId,
+        dataOrigin: query.dataOrigin,
+        priorityBand: query.priorityBand,
+        status: query.status,
+        confirmedOnly: query.confirmedOnly,
+        hasConflictOnly: query.hasConflictOnly,
+        sortBy: 'priorityScore',
+        sortOrder: 'desc',
+        page,
+        pageSize,
+      });
+
+      totalMatching = pageRes.pagination.total;
+      totalPages = pageRes.pagination.totalPages;
+
+      if (pageRes.items.length === 0) break;
+
+      for (const c of pageRes.items) {
+        if (!c.id) continue;
+        if (seenIds.has(c.id)) {
+          duplicateCount += 1;
+          continue;
+        }
+        // Defense-in-depth scope and explicit filter verification.
+        if (!canAccessZone(scope, c.zoneId, c.districtId)) continue;
+        if (query.districtId && c.districtId !== query.districtId) continue;
+        if (query.zoneId && c.zoneId !== query.zoneId) continue;
+
+        seenIds.add(c.id);
+        items.push(c);
+        if (items.length >= maxCases) break;
+      }
+
+      if (pageRes.items.length < pageSize) break;
+      page += 1;
+    }
+
+    const truncated = totalPages > maxPages || totalMatching > seenIds.size + duplicateCount;
+    return {
+      items,
+      totalMatching,
+      duplicateCount,
+      truncated,
+    };
+  }
+
   async getOverview(
     scope: AccessScope,
     query: GeographicOverviewQuery,
@@ -153,6 +244,7 @@ export class GeographicIntelligenceService {
     ]);
 
     const leakageHotspots = leakageRes ? leakageRes.pagination.total : 0;
+    const finalSpatialEngine = await this.resolveFinalSpatialEngine(spatialEngine);
 
     const qualityIssueCount =
       qualityAgg.districts.missingGeometry +
@@ -184,7 +276,7 @@ export class GeographicIntelligenceService {
 
     return {
       moduleVersion: GIS_MODULE_VERSION,
-      spatialEngine,
+      spatialEngine: finalSpatialEngine,
       defaultBounds,
       counts: {
         districts: overviewAgg.districts,
@@ -288,13 +380,14 @@ export class GeographicIntelligenceService {
       });
     }
 
+    const finalSpatialEngine = await this.resolveFinalSpatialEngine(spatialEngine);
     const fallbackScanHitCap =
-      Boolean(bbox && !spatialEngine.postgisInstalled) && districtRows.length >= fetchLimit;
+      Boolean(bbox && !finalSpatialEngine.postgisInstalled) && districtRows.length >= fetchLimit;
     const truncated = items.length > limit || fallbackScanHitCap;
     const sliced = items.slice(0, limit);
 
     return {
-      spatialEngine,
+      spatialEngine: finalSpatialEngine,
       items: sliced,
       unmappedDistricts,
       truncated,
@@ -397,13 +490,14 @@ export class GeographicIntelligenceService {
       });
     }
 
+    const finalSpatialEngine = await this.resolveFinalSpatialEngine(spatialEngine);
     const fallbackScanHitCap =
-      Boolean(bbox && !spatialEngine.postgisInstalled) && zoneRows.length >= fetchLimit;
+      Boolean(bbox && !finalSpatialEngine.postgisInstalled) && zoneRows.length >= fetchLimit;
     const truncated = items.length > limit || fallbackScanHitCap;
     const sliced = items.slice(0, limit);
 
     return {
-      spatialEngine,
+      spatialEngine: finalSpatialEngine,
       items: sliced,
       unmappedZones,
       truncated,
@@ -580,8 +674,9 @@ export class GeographicIntelligenceService {
       });
     }
 
+    const finalSpatialEngine = await this.resolveFinalSpatialEngine(spatialEngine);
     const pipeScanHitCap =
-      Boolean(bbox && !spatialEngine.postgisInstalled) &&
+      Boolean(bbox && !finalSpatialEngine.postgisInstalled) &&
       layers.has('pipelines') &&
       rawPipelines.length >= pipeFetchLimit;
     const pTrunc = pipelines.length > limit || pipeScanHitCap;
@@ -593,7 +688,7 @@ export class GeographicIntelligenceService {
     const slicedMeters = meters.slice(0, limit);
 
     return {
-      spatialEngine,
+      spatialEngine: finalSpatialEngine,
       pipelines: slicedPipelines,
       assets: slicedAssets,
       meters: slicedMeters,
@@ -624,37 +719,37 @@ export class GeographicIntelligenceService {
     }
 
     const bbox = query.bbox ? parseBoundingBox(query.bbox) ?? undefined : undefined;
-    const limit = query.limit ?? 500;
+    const limit = Math.min(query.limit ?? GIS_QUERY_LIMITS.hotspotsMax, GIS_QUERY_LIMITS.hotspotsMax);
 
-    const [spatialEngine, casesRes] = await Promise.all([
+    const [spatialEngine, casesBatch] = await Promise.all([
       this.store.detectSpatialEngine(),
-      this.leakageService.getCases(scope, {
-        districtId: query.districtId,
-        zoneId: query.zoneId,
-        dataOrigin: query.dataOrigin,
-        priorityBand: query.priorityBand,
-        status: query.status,
-        confirmedOnly: query.confirmedOnly,
-        hasConflictOnly: query.hasConflictOnly,
-        sortBy: 'priorityScore',
-        sortOrder: 'desc',
-        page: 1,
-        pageSize: 100,
-      }),
+      this.loadBoundedLeakageCases(
+        scope,
+        {
+          districtId: query.districtId,
+          zoneId: query.zoneId,
+          dataOrigin: query.dataOrigin,
+          priorityBand: query.priorityBand,
+          status: query.status,
+          confirmedOnly: query.confirmedOnly,
+          hasConflictOnly: query.hasConflictOnly,
+        },
+        GIS_QUERY_LIMITS.hotspotsMax,
+      ),
     ]);
 
-    const referencedZoneIds = [...new Set(casesRes.items.map((c) => c.zoneId))];
+    const referencedZoneIds = [...new Set(casesBatch.items.map((c) => c.zoneId))];
     const referencedPipeIds = [
       ...new Set(
-        casesRes.items.map((c) => c.pipelineSegmentId).filter((id): id is string => Boolean(id)),
+        casesBatch.items.map((c) => c.pipelineSegmentId).filter((id): id is string => Boolean(id)),
       ),
     ];
     const referencedMeterIds = [
-      ...new Set(casesRes.items.map((c) => c.meterId).filter((id): id is string => Boolean(id))),
+      ...new Set(casesBatch.items.map((c) => c.meterId).filter((id): id is string => Boolean(id))),
     ];
 
     const [zoneRows, pipelineRows, meterRows] =
-      casesRes.items.length === 0
+      casesBatch.items.length === 0
         ? [[], [], []]
         : await Promise.all([
             this.store.loadZones(scope, {
@@ -688,7 +783,7 @@ export class GeographicIntelligenceService {
     const items: GeographicLeakageHotspotDto[] = [];
     const unmappedHotspots: GeographicUnmappedItemDto[] = [];
 
-    for (const c of casesRes.items) {
+    for (const c of casesBatch.items) {
       const zone = zoneMap.get(c.zoneId);
       const meter = c.meterId ? meterMap.get(c.meterId) : undefined;
       const pipeGeom = c.pipelineSegmentId ? pipeMap.get(c.pipelineSegmentId) ?? null : null;
@@ -758,14 +853,19 @@ export class GeographicIntelligenceService {
       });
     }
 
-    const truncated = items.length > limit || casesRes.pagination.totalPages > 1;
+    const finalSpatialEngine = await this.resolveFinalSpatialEngine(spatialEngine);
+    const truncated = items.length > limit || casesBatch.truncated;
     const sliced = items.slice(0, limit);
 
     return {
-      spatialEngine,
+      spatialEngine: finalSpatialEngine,
       items: sliced,
       unmappedHotspots,
       truncated,
+      totalMatching: casesBatch.totalMatching,
+      mappedCount: items.length,
+      unmappedCount: unmappedHotspots.length,
+      duplicateCount: casesBatch.duplicateCount,
       provenance: buildGeoProvenance(
         sliced.map((i) => i.dataOrigin),
         'MODEL_ESTIMATE',
@@ -885,11 +985,12 @@ export class GeographicIntelligenceService {
     const periodStart = distRes.zones[0]?.periodStart ?? query.startDate ?? null;
     const periodEnd = distRes.zones[0]?.periodEnd ?? query.endDate ?? null;
 
+    const finalSpatialEngine = await this.resolveFinalSpatialEngine(spatialEngine);
     const truncated = zoneRows.length >= zoneFetchLimit;
     const slicedItems = items.slice(0, GIS_QUERY_LIMITS.zonesMax);
 
     return {
-      spatialEngine,
+      spatialEngine: finalSpatialEngine,
       metric,
       periodStart,
       periodEnd,
@@ -1245,24 +1346,90 @@ export class GeographicIntelligenceService {
       else validCount += 1;
     }
 
-    // Leakage anomaly spatial anchor quality
+    // Leakage anomaly spatial anchor quality (bounded pagination + missing reference lookup)
+    let hotspotTruncated = false;
     if (this.leakageService) {
       const zoneCenterMap = new Map(
         zoneRows
           .filter((z) => isInWgs84Range(z.centerLng, z.centerLat))
           .map((z) => [z.id, [z.centerLng, z.centerLat] as [number, number]]),
       );
-      const casesRes = await this.leakageService.getCases(scope, {
-        districtId: query.districtId,
-        zoneId: query.zoneId,
-        dataOrigin: query.dataOrigin,
-        sortBy: 'priorityScore',
-        sortOrder: 'desc',
-        page: 1,
-        pageSize: 100,
-      });
+      const loadedZoneIds = new Set(zoneRows.map((z) => z.id));
+      const loadedPipeIds = new Set(pipelineRows.map((p) => p.id));
+      const loadedMeterIds = new Set(meterRows.map((m) => m.id));
 
-      for (const c of casesRes.items) {
+      const casesBatch = await this.loadBoundedLeakageCases(
+        scope,
+        {
+          districtId: query.districtId,
+          zoneId: query.zoneId,
+          dataOrigin: query.dataOrigin,
+        },
+        GIS_QUERY_LIMITS.dataQualityInspectPerTable,
+      );
+      hotspotTruncated = casesBatch.truncated;
+
+      const missingZoneIds = [
+        ...new Set(
+          casesBatch.items.map((c) => c.zoneId).filter((id) => Boolean(id) && !loadedZoneIds.has(id)),
+        ),
+      ];
+      const missingPipeIds = [
+        ...new Set(
+          casesBatch.items
+            .map((c) => c.pipelineSegmentId)
+            .filter((id): id is string => typeof id === 'string' && id.length > 0 && !loadedPipeIds.has(id)),
+        ),
+      ];
+      const missingMeterIds = [
+        ...new Set(
+          casesBatch.items
+            .map((c) => c.meterId)
+            .filter((id): id is string => typeof id === 'string' && id.length > 0 && !loadedMeterIds.has(id)),
+        ),
+      ];
+
+      if (missingZoneIds.length > 0 || missingPipeIds.length > 0 || missingMeterIds.length > 0) {
+        const [extraZones, extraPipes, extraMeters] = await Promise.all([
+          missingZoneIds.length > 0
+            ? this.store.loadZones(scope, {
+                ids: missingZoneIds,
+                includeInactive: true,
+                limit: missingZoneIds.length,
+              })
+            : Promise.resolve([]),
+          missingPipeIds.length > 0
+            ? this.store.loadPipelines(scope, {
+                ids: missingPipeIds,
+                includeInactive: true,
+                limit: missingPipeIds.length,
+              })
+            : Promise.resolve([]),
+          missingMeterIds.length > 0
+            ? this.store.loadMeters(scope, {
+                ids: missingMeterIds,
+                limit: missingMeterIds.length,
+              })
+            : Promise.resolve([]),
+        ]);
+        for (const z of extraZones) {
+          if (isInWgs84Range(z.centerLng, z.centerLat)) {
+            zoneCenterMap.set(z.id, [z.centerLng, z.centerLat]);
+          }
+        }
+        for (const p of extraPipes) {
+          if (p.geometryGeojson && validateGeoJsonGeometry(p.geometryGeojson, ['LineString']).valid) {
+            validPipeIds.add(p.id);
+          }
+        }
+        for (const m of extraMeters) {
+          if (isInWgs84Range(m.lng, m.lat)) {
+            validMeterMap.set(m.id, [m.lng, m.lat]);
+          }
+        }
+      }
+
+      for (const c of casesBatch.items) {
         const hasPipe = Boolean(c.pipelineSegmentId && validPipeIds.has(c.pipelineSegmentId));
         const meterPoint = c.meterId ? validMeterMap.get(c.meterId) ?? null : null;
         const zoneCenter = zoneCenterMap.get(c.zoneId) ?? null;
@@ -1296,6 +1463,8 @@ export class GeographicIntelligenceService {
       }
     }
 
+    const finalSpatialEngine = await this.resolveFinalSpatialEngine(spatialEngine);
+
     const exactTotalChecked =
       agg.districts.total +
       agg.zones.total +
@@ -1313,6 +1482,7 @@ export class GeographicIntelligenceService {
           meterRows.length;
 
     const truncated =
+      hotspotTruncated ||
       agg.districts.total > districtRows.length ||
       agg.zones.total > zoneRows.length ||
       agg.pipelines.total > pipelineRows.length ||
@@ -1333,7 +1503,7 @@ export class GeographicIntelligenceService {
     ];
 
     return {
-      spatialEngine,
+      spatialEngine: finalSpatialEngine,
       summary: {
         totalChecked,
         validCount,

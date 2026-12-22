@@ -26,6 +26,7 @@ import { LoginPage } from './features/auth/components/LoginPage.tsx';
 import { ProtectedRoute } from './features/auth/components/ProtectedRoute.tsx';
 import { RegisterPage } from './features/auth/components/RegisterPage.tsx';
 import { RoleAwareShell } from './features/auth/components/RoleAwareShell.tsx';
+import { CitizenPortalShell } from './features/citizen-portal/CitizenPortalShell.tsx';
 import { DesignSystemPreview } from './features/dashboard/DesignSystemPreview.tsx';
 import { StatusBadge } from './features/dashboard/StatusBadge.tsx';
 import { getMessages } from './i18n/index.ts';
@@ -48,11 +49,11 @@ type StageKey =
   | 'system_admin'
   | 'testing_security';
 
-type PublicView = 'overview' | 'design_system' | 'login' | 'register';
+type PublicView = 'citizen_portal' | 'overview' | 'design_system' | 'login' | 'register';
 
 function NeerguardWorkspace() {
   const [locale, setLocale] = useState<SupportedLocale>(() => readLocalePreference());
-  const [view, setView] = useState<PublicView>('overview');
+  const [view, setView] = useState<PublicView>('citizen_portal');
   const [architecture, setArchitecture] = useState<ArchitectureStatusDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -113,6 +114,22 @@ function NeerguardWorkspace() {
     );
   }
 
+  // Unauthenticated visitors land directly on the Public Citizen Portal while retaining
+  // direct access to Official Sign In, Registration, Design System, and Architecture views.
+  if (!isAuthenticated && view === 'citizen_portal') {
+    return (
+      <CitizenPortalShell
+        locale={locale}
+        t={t}
+        onLocaleChange={handleLocaleChange}
+        onOpenSignIn={() => setView('login')}
+        onOpenRegister={() => setView('register')}
+        onOpenDesignSystem={() => setView('design_system')}
+        onOpenArchitecture={() => setView('overview')}
+      />
+    );
+  }
+
   return (
     <div className="flex min-h-screen flex-col bg-surface-canvas text-ink-primary">
       <a href="#main-content" className="skip-link">
@@ -140,6 +157,7 @@ function NeerguardWorkspace() {
               <nav className="flex flex-wrap items-center gap-1" aria-label={t.nav.accountAriaLabel}>
                 {(
                   [
+                    { id: 'citizen_portal', label: t.portal.nav.home },
                     { id: 'overview', label: t.nav.foundationOverview },
                     { id: 'design_system', label: t.nav.designSystem },
                     { id: 'login', label: t.nav.signIn },

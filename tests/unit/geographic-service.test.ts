@@ -821,4 +821,197 @@ describe('GeographicIntelligenceService', () => {
     expect(capturedQueries[0].sql).not.toContain('ST_Intersects');
     expect(capturedQueries[0].params).toContain(DIST_1);
   });
+
+  it('paginates leakage hotspots past 100 cases, deduplicates IDs, and keeps summary counts consistent (Issue 2)', async () => {
+    const { store } = makeStore(true);
+    const makeCase = (id: string, overrides: Record<string, unknown> = {}) => ({
+      id,
+      zoneId: ZONE_1,
+      zoneCode: 'DMA-CHE-01',
+      zoneNameEn: 'Royapuram North',
+      zoneNameTa: 'ராயபுரம் வடக்கு',
+      districtId: DIST_1,
+      districtCode: 'TN-CHE',
+      pipelineSegmentId: PIPE_1,
+      pipelineSegmentCode: 'PIPE-CHE-01',
+      meterId: METER_1,
+      meterCode: 'MTR-CHE-01',
+      anomalyType: 'NIGHT_FLOW_SPIKE',
+      severity: 'HIGH',
+      status: 'CONFIRMED_LEAK',
+      isConfirmedLeak: true,
+      priorityScore: 75,
+      priorityBand: 'HIGH',
+      confidenceScore: 80,
+      confidenceBand: 'HIGH',
+      estimatedExcessKl: 50,
+      estimatedExcessCalculationBasis: 'MODEL_ESTIMATE',
+      topCauseCategory: 'PHYSICAL_LEAKAGE',
+      topCauseWeightPct: 70,
+      hasUnresolvedConflict: false,
+      unresolvedConflictCount: 0,
+      activeInspectionCode: null,
+      activeInspectionStatus: null,
+      detectedAt: '2026-10-10T02:00:00Z',
+      dataOrigin: 'SYNTHETIC_DEMO',
+      ...overrides,
+    });
+
+    const page1 = Array.from({ length: 100 }, (_, i) => makeCase(`c-${i}`));
+    const page2 = [
+      ...Array.from({ length: 99 }, (_, i) => makeCase(`c-${100 + i}`)),
+      makeCase('c-0'), // duplicate from page 1
+    ];
+    const page3 = [
+      ...Array.from({ length: 49 }, (_, i) => makeCase(`c-${199 + i}`)),
+      makeCase('c-unmapped', {
+        zoneId: 'unknown-zone',
+        pipelineSegmentId: null,
+        meterId: null,
+      }),
+    ];
+
+    const getCases = vi.fn(async (_scope: AccessScope, q?: { page?: number }) => {
+      const page = q?.page ?? 1;
+      const items = page === 1 ? page1 : page === 2 ? page2 : page3;
+      return {
+        items,
+        pagination: { total: 250, page, pageSize: 100, totalPages: 3 },
+      };
+    });
+
+    const leakageService = { getCases } as unknown as LeakageIntelligenceService;
+    const service = new GeographicIntelligenceService(store, undefined, leakageService);
+    const res = await service.getLeakageHotspots(STATEWIDE_SCOPE, {});
+
+    expect(getCases).toHaveBeenCalledTimes(3);
+    expect(res.duplicateCount).toBe(1);
+    expect(res.totalMatching).toBe(250);
+    expect(res.mappedCount).toBe(248);
+    expect(res.unmappedCount).toBe(1);
+    expect(res.mappedCount! + res.unmappedCount! + res.duplicateCount!).toBe(res.totalMatching);
+    expect(res.items.length).toBe(248);
+    expect(res.unmappedHotspots.length).toBe(1);
+    expect(res.truncated).toBe(false);
+  });
+
+  it('flags hotspot truncation when total cases exceed GIS_QUERY_LIMITS.hotspotsMax and filters out-of-scope cases (Issue 2)', async () => {
+    const { store } = makeStore(true);
+    const makePageItems = (page: number) =>
+      Array.from({ length: 100 }, (_, i) => ({
+        id: `cap-${page}-${i}`,
+        zoneId: i === 0 && page === 1 ? 'outside-zone' : ZONE_1,
+        zoneCode: 'DMA-CHE-01',
+        zoneNameEn: 'Zone',
+        zoneNameTa: 'மண்டலம்',
+        districtId: i === 0 && page === 1 ? 'outside-district' : DIST_1,
+        districtCode: 'TN-CHE',
+        pipelineSegmentId: null,
+        pipelineSegmentCode: null,
+        meterId: null,
+        meterCode: null,
+        anomalyType: 'PRESSURE_DROP',
+        severity: 'MEDIUM',
+        status: 'UNDER_REVIEW',
+        isConfirmedLeak: false,
+        priorityScore: 50,
+        priorityBand: 'MEDIUM',
+        confidenceScore: 60,
+        confidenceBand: 'MEDIUM',
+        estimatedExcessKl: 10,
+        estimatedExcessCalculationBasis: 'MODEL_ESTIMATE',
+        topCauseCategory: 'UNCLASSIFIED',
+        topCauseWeightPct: 100,
+        hasUnresolvedConflict: false,
+        unresolvedConflictCount: 0,
+        activeInspectionCode: null,
+        activeInspectionStatus: null,
+        detectedAt: '2026-10-10T02:00:00Z',
+        dataOrigin: 'SYNTHETIC_DEMO',
+      }));
+
+    const getCases = vi.fn(async (_scope: AccessScope, q?: { page?: number }) => {
+      const page = q?.page ?? 1;
+      return {
+        items: makePageItems(page),
+        pagination: { total: 650, page, pageSize: 100, totalPages: 7 },
+      };
+    });
+
+    const leakageService = { getCases } as unknown as LeakageIntelligenceService;
+    const service = new GeographicIntelligenceService(store, undefined, leakageService);
+    const res = await service.getLeakageHotspots(SCOPED_SCOPE, {});
+
+    // 5 pages fetched (500 cap), ZONE_2 row dropped by canAccessZone
+    expect(getCases).toHaveBeenCalledTimes(GIS_QUERY_LIMITS.hotspotsMax / GIS_QUERY_LIMITS.hotspotPageSize);
+    expect(res.truncated).toBe(true);
+    expect(res.items.length).toBe(499);
+    expect(res.items.every((item) => item.zoneId === ZONE_1)).toBe(true);
+  });
+
+  it('fetches missing referenced zone/pipeline/meter IDs in getDataQuality outside the initial slice (Issue 2)', async () => {
+    const { store, spies, data } = makeStore(false);
+    const extraZoneId = 'zzzzzzzz-zzzz-4zzz-8zzz-zzzzzzzzzzzz';
+    data.zones.push({
+      ...data.zones[0],
+      id: extraZoneId,
+      code: 'DMA-EXTRA',
+    });
+
+    const baseLoadZones = store.loadZones.bind(store);
+    store.loadZones = vi.fn(async (scope, filters) => {
+      // Simulate initial slice missing extraZoneId, while explicit ids lookup returns it
+      if (filters?.ids) return baseLoadZones(scope, filters);
+      spies.loadZones(scope, filters);
+      return [data.zones[0]];
+    });
+
+    const leakageService = {
+      getCases: vi.fn(async () => ({
+        items: [
+          {
+            id: 'anom-extra-zone',
+            zoneId: extraZoneId,
+            zoneCode: 'DMA-EXTRA',
+            zoneNameEn: 'Extra Zone',
+            zoneNameTa: 'கூடுதல் மண்டலம்',
+            districtId: DIST_1,
+            districtCode: 'TN-CHE',
+            pipelineSegmentId: null,
+            pipelineSegmentCode: null,
+            meterId: null,
+            meterCode: null,
+            anomalyType: 'NIGHT_FLOW_SPIKE',
+            severity: 'HIGH',
+            status: 'UNDER_REVIEW',
+            isConfirmedLeak: false,
+            priorityScore: 70,
+            priorityBand: 'HIGH',
+            confidenceScore: 70,
+            confidenceBand: 'HIGH',
+            estimatedExcessKl: 20,
+            estimatedExcessCalculationBasis: 'MODEL_ESTIMATE',
+            topCauseCategory: 'PHYSICAL_LEAKAGE',
+            topCauseWeightPct: 60,
+            hasUnresolvedConflict: false,
+            unresolvedConflictCount: 0,
+            activeInspectionCode: null,
+            activeInspectionStatus: null,
+            detectedAt: '2026-10-12T00:00:00Z',
+            dataOrigin: 'SYNTHETIC_DEMO',
+          },
+        ],
+        pagination: { total: 1, page: 1, pageSize: 100, totalPages: 1 },
+      })),
+    } as unknown as LeakageIntelligenceService;
+
+    const service = new GeographicIntelligenceService(store, undefined, leakageService);
+    const dq = await service.getDataQuality(STATEWIDE_SCOPE, {});
+
+    expect(store.loadZones).toHaveBeenCalledWith(
+      STATEWIDE_SCOPE,
+      expect.objectContaining({ ids: [extraZoneId], limit: 1 }),
+    );
+    expect(dq.summary.unmappedAnomaliesCount).toBe(0);
+  });
 });

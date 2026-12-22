@@ -82,6 +82,36 @@ function makeApp() {
       },
       scopes: { districtIds: [], zoneIds: [] },
     },
+    multiEng: {
+      user: {
+        id: 'u-multi',
+        firebaseUid: 'fb-multi',
+        email: 'multi@tn.gov.in',
+        fullName: 'Multi District Engineer',
+        role: 'ENGINEER',
+        status: 'APPROVED',
+        departmentId: 'd1',
+        preferredLocale: 'en',
+        approvedAt: now,
+        lastLoginAt: now,
+      },
+      scopes: { districtIds: [DISTRICT_CHE, DISTRICT_MDU], zoneIds: [] },
+    },
+    unassignedEng: {
+      user: {
+        id: 'u-unassigned',
+        firebaseUid: 'fb-unassigned',
+        email: 'unassigned@tn.gov.in',
+        fullName: 'Unassigned Engineer',
+        role: 'ENGINEER',
+        status: 'APPROVED',
+        departmentId: 'd1',
+        preferredLocale: 'en',
+        approvedAt: now,
+        lastLoginAt: now,
+      },
+      scopes: { districtIds: [], zoneIds: [] },
+    },
   };
 
   const auditEvents: Array<{ action: string; resourceId?: string | null; outcome: string }> = [];
@@ -346,5 +376,60 @@ describe('/api/v1/geographic RBAC, jurisdiction & strict validation', () => {
       .set('Authorization', 'Bearer gov');
     expect(unknownParam.status).toBe(400);
     expect(unknownParam.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('rejects mismatched districtId + zoneId with 403 JURISDICTION_MISMATCH (Issue 3)', async () => {
+    const { app, auditEvents } = makeApp();
+    const res = await request(app)
+      .get(`/api/v1/geographic/zones?districtId=${DISTRICT_CHE}&zoneId=${ZONE_MDU_1}`)
+      .set('Authorization', 'Bearer gov');
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('JURISDICTION_MISMATCH');
+    expect(
+      auditEvents.some((e) => e.action === 'GIS_ACCESS_DENIED' && e.outcome === 'DENY'),
+    ).toBe(true);
+  });
+
+  it('rejects approved ENGINEER with missing jurisdiction assignment with 403 JURISDICTION_NOT_ASSIGNED (Issue 3)', async () => {
+    const { app } = makeApp();
+    const res = await request(app)
+      .get('/api/v1/geographic/overview')
+      .set('Authorization', 'Bearer unassignedEng');
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('JURISDICTION_NOT_ASSIGNED');
+  });
+
+  it('returns accurate default jurisdiction resolution from GET /api/v1/geographic/jurisdiction-context (Issue 3)', async () => {
+    const { app } = makeApp();
+
+    const govRes = await request(app)
+      .get('/api/v1/geographic/jurisdiction-context')
+      .set('Authorization', 'Bearer gov');
+    expect(govRes.status).toBe(200);
+    expect(govRes.body.data.status).toBe('RESOLVED');
+    expect(govRes.body.data.mode).toBe('STATEWIDE');
+
+    const engRes = await request(app)
+      .get('/api/v1/geographic/jurisdiction-context')
+      .set('Authorization', 'Bearer eng');
+    expect(engRes.status).toBe(200);
+    expect(engRes.body.data.status).toBe('RESOLVED');
+    expect(engRes.body.data.mode).toBe('ASSIGNED_DISTRICT');
+    expect(engRes.body.data.districtId).toBe(DISTRICT_CHE);
+
+    const multiRes = await request(app)
+      .get('/api/v1/geographic/jurisdiction-context')
+      .set('Authorization', 'Bearer multiEng');
+    expect(multiRes.status).toBe(200);
+    expect(multiRes.body.data.status).toBe('AMBIGUOUS');
+    expect(multiRes.body.data.mode).toBe('MULTI_DISTRICT');
+    expect(multiRes.body.data.requiresExplicitSelection).toBe(true);
+
+    const unassignedRes = await request(app)
+      .get('/api/v1/geographic/jurisdiction-context')
+      .set('Authorization', 'Bearer unassignedEng');
+    expect(unassignedRes.status).toBe(200);
+    expect(unassignedRes.body.data.status).toBe('MISSING');
+    expect(unassignedRes.body.data.reason).toBe('NO_JURISDICTION_ASSIGNED');
   });
 });

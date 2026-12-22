@@ -4,6 +4,7 @@ import {
   Building2,
   ChevronDown,
   ChevronRight,
+  Database,
   Droplets,
   FileBarChart,
   LayoutDashboard,
@@ -38,6 +39,7 @@ const ICON_MAP: Record<OperationalRouteDefinition['iconName'], typeof LayoutDash
   Building2,
   Settings,
   ScrollText,
+  Database,
 };
 
 export interface SidebarProps {

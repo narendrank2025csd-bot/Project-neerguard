@@ -1,0 +1,457 @@
+import { Router, type NextFunction, type Request, type Response } from 'express';
+import {
+  createInfrastructureAssetSchema,
+  infrastructureFilterQuerySchema,
+  linkIncidentAssetSchema,
+  recordInfrastructureInspectionSchema,
+  recordInfrastructureMaintenanceSchema,
+  recordReservoirObservationSchema,
+  updateInfrastructureAssetSchema,
+  updateInfrastructureStatusSchema,
+} from '../../../shared/infrastructure-intelligence.ts';
+import { PERMISSIONS, hasPermission, type Permission } from '../../../shared/permissions.ts';
+import type { TokenVerifier } from '../../auth/token-verification.ts';
+import { createAuthenticateMiddleware } from '../../middleware/authenticate.ts';
+import { createAuthorizeHelpers } from '../../middleware/authorize.ts';
+import { AppError } from '../../middleware/error-handler.ts';
+import { createRequireApprovedUserMiddleware } from '../../middleware/require-approved-user.ts';
+import type { AuthenticationService } from '../../services/authentication.service.ts';
+import type { InfrastructureIntelligenceService } from '../../services/infrastructure-intelligence.service.ts';
+import type { SecurityAuditRecorder } from '../../services/permissions.service.ts';
+
+/**
+ * Stage 13 Water Infrastructure Intelligence API (`/api/v1/infrastructure`).
+ * Strictly authenticated & server-authorised:
+ *   - Read endpoints: GIS_READ (GOV_ADMIN statewide/scoped, ENGINEER scoped)
+ *   - Asset creation / edit / status / reservoir readings: WATER_BALANCE_WRITE (ENGINEER scoped)
+ *   - Field inspections / maintenance records: WATER_BALANCE_WRITE or INSPECTIONS_EXECUTE
+ *   - Incident links (complaints & leakage): WATER_BALANCE_WRITE, INSPECTIONS_ASSIGN, INSPECTIONS_CLOSE, or LEAKAGE_TRIAGE
+ *   - SYSTEM_ADMIN receives 403 Forbidden across all endpoints.
+ */
+export function createInfrastructureIntelligenceRouter(deps: {
+  tokenVerifier: TokenVerifier;
+  authService: AuthenticationService;
+  infrastructureService: InfrastructureIntelligenceService;
+  auditRecorder: SecurityAuditRecorder;
+}): Router {
+  const router = Router();
+  const authenticate = createAuthenticateMiddleware(deps.tokenVerifier, deps.auditRecorder);
+  const requireApprovedUser = createRequireApprovedUserMiddleware(
+    deps.authService,
+    deps.auditRecorder,
+  );
+  const { requirePermission } = createAuthorizeHelpers(deps.auditRecorder);
+
+  router.use(authenticate, requireApprovedUser);
+
+  const requireAnyPermission =
+    (...perms: Permission[]) =>
+    async (req: Request, _res: Response, next: NextFunction) => {
+      const role = req.currentUser?.role ?? null;
+      if (!perms.some((p) => hasPermission(role, p))) {
+        await deps.auditRecorder.record({
+          actorUserId: req.currentUser?.id ?? null,
+          actorRoleSnapshot: role ?? 'UNASSIGNED',
+          action: 'INFRASTRUCTURE_PERMISSION_DENIED',
+          resourceType: 'infrastructure_registry_assets',
+          resourceId: typeof req.params.assetRef === 'string' ? req.params.assetRef : null,
+          outcome: 'DENY',
+          requestId: req.requestId ?? null,
+          ipAddress: req.ip ?? null,
+          metadataJson: { requiredAny: perms },
+        });
+        next(
+          new AppError(
+            403,
+            'INSUFFICIENT_PERMISSION',
+            'You do not have permission to perform this infrastructure action.',
+          ),
+        );
+        return;
+      }
+      next();
+    };
+
+  const makeMeta = (req: Request) => ({
+    requestId: req.requestId ?? 'unknown',
+    generatedAt: new Date().toISOString(),
+    dataOrigin:
+      deps.infrastructureService.getPersistenceMode() === 'POSTGRES'
+        ? ('IMPORTED_OPERATIONAL' as const)
+        : ('SYNTHETIC_DEMO' as const),
+  });
+
+  const getActor = (req: Request) => ({
+    userId: req.currentUser!.id,
+    role: req.currentUser!.role!,
+  });
+
+  const auditAction = async (
+    req: Request,
+    action: string,
+    resourceId: string,
+    outcome: 'ALLOW' | 'DENY',
+    metadataJson?: Record<string, unknown>,
+  ) => {
+    await deps.auditRecorder.record({
+      actorUserId: req.currentUser?.id ?? null,
+      actorRoleSnapshot: req.currentUser?.role ?? 'UNASSIGNED',
+      action,
+      resourceType: 'infrastructure_registry_assets',
+      resourceId,
+      outcome,
+      requestId: req.requestId ?? null,
+      ipAddress: req.ip ?? null,
+      metadataJson,
+    });
+  };
+
+  router.get('/overview', requirePermission(PERMISSIONS.GIS_READ), async (req, res, next) => {
+    const parsed = infrastructureFilterQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      next(new AppError(400, 'VALIDATION_ERROR', 'Invalid query parameters.', parsed.error.issues));
+      return;
+    }
+    try {
+      const data = await deps.infrastructureService.getOverview(req.accessScope!, parsed.data);
+      res.status(200).json({ data, meta: makeMeta(req) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/assets', requirePermission(PERMISSIONS.GIS_READ), async (req, res, next) => {
+    const parsed = infrastructureFilterQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      next(new AppError(400, 'VALIDATION_ERROR', 'Invalid asset filter parameters.', parsed.error.issues));
+      return;
+    }
+    try {
+      const data = await deps.infrastructureService.listAssets(req.accessScope!, parsed.data);
+      res.status(200).json({ data, meta: makeMeta(req) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/map-features', requirePermission(PERMISSIONS.GIS_READ), async (req, res, next) => {
+    const parsed = infrastructureFilterQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      next(new AppError(400, 'VALIDATION_ERROR', 'Invalid map filter parameters.', parsed.error.issues));
+      return;
+    }
+    try {
+      const data = await deps.infrastructureService.getMapFeatures(req.accessScope!, parsed.data);
+      res.status(200).json({ data, meta: makeMeta(req) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/reservoirs', requirePermission(PERMISSIONS.GIS_READ), async (req, res, next) => {
+    try {
+      const data = await deps.infrastructureService.getReservoirs(req.accessScope!);
+      res.status(200).json({ data, meta: makeMeta(req) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/facilities', requirePermission(PERMISSIONS.GIS_READ), async (req, res, next) => {
+    try {
+      const data = await deps.infrastructureService.getFacilities(req.accessScope!);
+      res.status(200).json({ data, meta: makeMeta(req) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/assets/:assetRef', requirePermission(PERMISSIONS.GIS_READ), async (req, res, next) => {
+    const assetRef = String(req.params.assetRef ?? '').trim();
+    try {
+      const data = await deps.infrastructureService.getAssetByRef(req.accessScope!, assetRef);
+      res.status(200).json({ data, meta: makeMeta(req) });
+    } catch (err) {
+      if (err instanceof AppError && err.statusCode === 403) {
+        await auditAction(req, 'INFRASTRUCTURE_ACCESS_DENIED', assetRef, 'DENY');
+      }
+      next(err);
+    }
+  });
+
+  router.post(
+    '/assets',
+    requirePermission(PERMISSIONS.WATER_BALANCE_WRITE),
+    async (req, res, next) => {
+      const parsed = createInfrastructureAssetSchema.safeParse(req.body);
+      if (!parsed.success) {
+        next(
+          new AppError(
+            400,
+            'VALIDATION_ERROR',
+            'Please check the infrastructure asset fields and try again.',
+            parsed.error.issues,
+          ),
+        );
+        return;
+      }
+      try {
+        const data = await deps.infrastructureService.createAsset(
+          req.accessScope!,
+          getActor(req),
+          parsed.data,
+        );
+        await auditAction(req, 'INFRASTRUCTURE_ASSET_CREATED', data.assetRef, 'ALLOW', {
+          category: data.category,
+          districtCode: data.districtCode,
+          dataSource: data.dataSource,
+        });
+        res.status(201).json({ data, meta: makeMeta(req) });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.patch(
+    '/assets/:assetRef',
+    requirePermission(PERMISSIONS.WATER_BALANCE_WRITE),
+    async (req, res, next) => {
+      const assetRef = String(req.params.assetRef ?? '').trim();
+      const parsed = updateInfrastructureAssetSchema.safeParse(req.body);
+      if (!parsed.success) {
+        next(
+          new AppError(
+            400,
+            'VALIDATION_ERROR',
+            'Invalid infrastructure asset update payload.',
+            parsed.error.issues,
+          ),
+        );
+        return;
+      }
+      try {
+        const data = await deps.infrastructureService.updateAsset(
+          req.accessScope!,
+          assetRef,
+          parsed.data,
+        );
+        await auditAction(req, 'INFRASTRUCTURE_ASSET_UPDATED', data.assetRef, 'ALLOW', {
+          rowVersion: data.rowVersion,
+        });
+        res.status(200).json({ data, meta: makeMeta(req) });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/assets/:assetRef/status',
+    requirePermission(PERMISSIONS.WATER_BALANCE_WRITE),
+    async (req, res, next) => {
+      const assetRef = String(req.params.assetRef ?? '').trim();
+      const parsed = updateInfrastructureStatusSchema.safeParse(req.body);
+      if (!parsed.success) {
+        next(
+          new AppError(
+            400,
+            'VALIDATION_ERROR',
+            'Invalid infrastructure status update payload.',
+            parsed.error.issues,
+          ),
+        );
+        return;
+      }
+      try {
+        const data = await deps.infrastructureService.updateAssetStatus(
+          req.accessScope!,
+          assetRef,
+          getActor(req),
+          parsed.data,
+        );
+        await auditAction(req, 'INFRASTRUCTURE_STATUS_CHANGED', data.assetRef, 'ALLOW', {
+          operationalStatus: data.operationalStatus,
+          conditionStatus: data.conditionStatus,
+          reason: parsed.data.reason,
+        });
+        res.status(200).json({ data, meta: makeMeta(req) });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/assets/:assetRef/inspections',
+    requireAnyPermission(PERMISSIONS.WATER_BALANCE_WRITE, PERMISSIONS.INSPECTIONS_EXECUTE),
+    async (req, res, next) => {
+      const assetRef = String(req.params.assetRef ?? '').trim();
+      const parsed = recordInfrastructureInspectionSchema.safeParse(req.body);
+      if (!parsed.success) {
+        next(
+          new AppError(
+            400,
+            'VALIDATION_ERROR',
+            'Invalid inspection payload.',
+            parsed.error.issues,
+          ),
+        );
+        return;
+      }
+      try {
+        const data = await deps.infrastructureService.recordInspection(
+          req.accessScope!,
+          assetRef,
+          getActor(req),
+          parsed.data,
+        );
+        await auditAction(req, 'INFRASTRUCTURE_INSPECTION_RECORDED', data.assetRef, 'ALLOW', {
+          conditionObserved: parsed.data.conditionObserved,
+        });
+        res.status(201).json({ data, meta: makeMeta(req) });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/assets/:assetRef/maintenance',
+    requireAnyPermission(PERMISSIONS.WATER_BALANCE_WRITE, PERMISSIONS.INSPECTIONS_EXECUTE),
+    async (req, res, next) => {
+      const assetRef = String(req.params.assetRef ?? '').trim();
+      const parsed = recordInfrastructureMaintenanceSchema.safeParse(req.body);
+      if (!parsed.success) {
+        next(
+          new AppError(
+            400,
+            'VALIDATION_ERROR',
+            'Invalid maintenance record payload.',
+            parsed.error.issues,
+          ),
+        );
+        return;
+      }
+      try {
+        const data = await deps.infrastructureService.recordMaintenance(
+          req.accessScope!,
+          assetRef,
+          getActor(req),
+          parsed.data,
+        );
+        await auditAction(req, 'INFRASTRUCTURE_MAINTENANCE_RECORDED', data.assetRef, 'ALLOW', {
+          maintenanceType: parsed.data.maintenanceType,
+          maintenanceStatus: parsed.data.maintenanceStatus,
+        });
+        res.status(201).json({ data, meta: makeMeta(req) });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/assets/:assetRef/reservoir-observations',
+    requirePermission(PERMISSIONS.WATER_BALANCE_WRITE),
+    async (req, res, next) => {
+      const assetRef = String(req.params.assetRef ?? '').trim();
+      const parsed = recordReservoirObservationSchema.safeParse(req.body);
+      if (!parsed.success) {
+        next(
+          new AppError(
+            400,
+            'VALIDATION_ERROR',
+            'Invalid reservoir observation payload.',
+            parsed.error.issues,
+          ),
+        );
+        return;
+      }
+      try {
+        const data = await deps.infrastructureService.recordReservoirObservation(
+          req.accessScope!,
+          assetRef,
+          getActor(req),
+          parsed.data,
+        );
+        await auditAction(req, 'RESERVOIR_OBSERVATION_RECORDED', data.assetRef, 'ALLOW', {
+          storedVolumeMcm: parsed.data.storedVolumeMcm,
+          dataQuality: parsed.data.dataQuality,
+        });
+        res.status(201).json({ data, meta: makeMeta(req) });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/assets/:assetRef/links',
+    requireAnyPermission(
+      PERMISSIONS.WATER_BALANCE_WRITE,
+      PERMISSIONS.INSPECTIONS_ASSIGN,
+      PERMISSIONS.INSPECTIONS_CLOSE,
+      PERMISSIONS.LEAKAGE_TRIAGE,
+    ),
+    async (req, res, next) => {
+      const assetRef = String(req.params.assetRef ?? '').trim();
+      const parsed = linkIncidentAssetSchema.safeParse(req.body);
+      if (!parsed.success) {
+        next(
+          new AppError(
+            400,
+            'VALIDATION_ERROR',
+            'Invalid incident link payload.',
+            parsed.error.issues,
+          ),
+        );
+        return;
+      }
+      try {
+        const data = await deps.infrastructureService.linkIncident(
+          req.accessScope!,
+          assetRef,
+          getActor(req),
+          parsed.data,
+        );
+        await auditAction(req, 'INFRASTRUCTURE_INCIDENT_LINKED', data.assetRef, 'ALLOW', {
+          incidentType: parsed.data.incidentType,
+          incidentRef: parsed.data.incidentRef,
+        });
+        res.status(201).json({ data, meta: makeMeta(req) });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.delete(
+    '/assets/:assetRef/links/:linkId',
+    requireAnyPermission(
+      PERMISSIONS.WATER_BALANCE_WRITE,
+      PERMISSIONS.INSPECTIONS_ASSIGN,
+      PERMISSIONS.INSPECTIONS_CLOSE,
+      PERMISSIONS.LEAKAGE_TRIAGE,
+    ),
+    async (req, res, next) => {
+      const assetRef = String(req.params.assetRef ?? '').trim();
+      const linkId = String(req.params.linkId ?? '').trim();
+      try {
+        const data = await deps.infrastructureService.unlinkIncident(
+          req.accessScope!,
+          assetRef,
+          linkId,
+        );
+        await auditAction(req, 'INFRASTRUCTURE_INCIDENT_UNLINKED', data.assetRef, 'ALLOW', {
+          linkId,
+        });
+        res.status(200).json({ data, meta: makeMeta(req) });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  return router;
+}

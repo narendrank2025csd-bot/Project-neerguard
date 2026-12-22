@@ -36,6 +36,7 @@ export interface LeafletMapCanvasProps {
   layers: GeographicLayerVisibility;
   locale: SupportedLocale;
   zoomTrigger: number;
+  visible?: boolean;
   t: Messages;
   onSelectFeature: (feature: SelectedGeoFeature) => void;
   onBoundsChange: (bbox: BoundingBox) => void;
@@ -156,6 +157,7 @@ export function LeafletMapCanvas({
   layers,
   locale,
   zoomTrigger,
+  visible = true,
   t,
   onSelectFeature,
   onBoundsChange,
@@ -164,6 +166,8 @@ export function LeafletMapCanvas({
   const mapRef = useRef<L.Map | null>(null);
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
   const suppressMoveRef = useRef(false);
+  const needsInitialFitRef = useRef(false);
+  const invalidateFnRef = useRef<((includeSettling?: boolean) => void) | null>(null);
   const [tileError, setTileError] = useState(false);
 
   const onBoundsChangeRef = useRef(onBoundsChange);
@@ -202,15 +206,70 @@ export function LeafletMapCanvas({
     mapRef.current = map;
     layerGroupRef.current = group;
 
-    suppressMoveRef.current = true;
     const initBounds = L.latLngBounds(
       [TN_BOUNDS.minLat, TN_BOUNDS.minLng],
       [TN_BOUNDS.maxLat, TN_BOUNDS.maxLng],
     );
-    map.fitBounds(initBounds, { padding: [24, 24] });
-    setTimeout(() => {
-      suppressMoveRef.current = false;
-    }, 50);
+
+    const hasUsableDimensions = () => el.clientWidth > 0 && el.clientHeight > 0;
+
+    let rafId: number | null = null;
+    let settleTimer: ReturnType<typeof setTimeout> | null = null;
+    let suppressTimer: ReturnType<typeof setTimeout> | null = null;
+    let disposed = false;
+
+    const releaseSuppressSoon = (delayMs = 60) => {
+      if (suppressTimer !== null) clearTimeout(suppressTimer);
+      suppressTimer = setTimeout(() => {
+        suppressTimer = null;
+        if (!disposed) suppressMoveRef.current = false;
+      }, delayMs);
+    };
+
+    const runInvalidateNow = () => {
+      if (disposed || !hasUsableDimensions()) return;
+      suppressMoveRef.current = true;
+      map.invalidateSize({ animate: false, pan: false });
+      if (needsInitialFitRef.current) {
+        needsInitialFitRef.current = false;
+        map.fitBounds(initBounds, { padding: [24, 24] });
+      }
+      releaseSuppressSoon(60);
+    };
+
+    const scheduleInvalidate = (includeSettling = false) => {
+      if (disposed) return;
+      if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (typeof requestAnimationFrame === 'function') {
+        rafId = requestAnimationFrame(() => {
+          rafId = null;
+          runInvalidateNow();
+        });
+      } else {
+        runInvalidateNow();
+      }
+      if (includeSettling) {
+        if (settleTimer !== null) clearTimeout(settleTimer);
+        settleTimer = setTimeout(() => {
+          settleTimer = null;
+          runInvalidateNow();
+        }, 200);
+      }
+    };
+
+    invalidateFnRef.current = scheduleInvalidate;
+
+    suppressMoveRef.current = true;
+    if (hasUsableDimensions()) {
+      map.fitBounds(initBounds, { padding: [24, 24] });
+      needsInitialFitRef.current = false;
+    } else {
+      needsInitialFitRef.current = true;
+    }
+    releaseSuppressSoon(50);
 
     const handleMoveEnd = () => {
       if (suppressMoveRef.current) return;
@@ -231,9 +290,34 @@ export function LeafletMapCanvas({
       }
     };
 
+    const handleWindowResize = () => {
+      scheduleInvalidate(true);
+    };
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => {
+        scheduleInvalidate(true);
+      });
+      resizeObserver.observe(el);
+    }
+
     map.on('moveend', handleMoveEnd);
+    window.addEventListener('resize', handleWindowResize);
+
+    // Handle delayed rendering / flex layout settling right after initial mount.
+    scheduleInvalidate(true);
 
     return () => {
+      disposed = true;
+      invalidateFnRef.current = null;
+      if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafId);
+      }
+      if (settleTimer !== null) clearTimeout(settleTimer);
+      if (suppressTimer !== null) clearTimeout(suppressTimer);
+      resizeObserver?.disconnect();
+      window.removeEventListener('resize', handleWindowResize);
       map.off('moveend', handleMoveEnd);
       map.remove();
       mapRef.current = null;
@@ -241,19 +325,29 @@ export function LeafletMapCanvas({
     };
   }, []);
 
+  // Recompute Leaflet viewport when returning from a hidden tab without remounting the map.
+  useEffect(() => {
+    if (!visible) return;
+    invalidateFnRef.current?.(true);
+  }, [visible]);
+
   // Re-fit bounds when user clicks "Zoom to Scope"
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || zoomTrigger === 0) return;
+    const el = containerRef.current;
+    if (!map || !el || zoomTrigger === 0) return;
+    if (el.clientWidth === 0 || el.clientHeight === 0) return;
     suppressMoveRef.current = true;
     const bounds = L.latLngBounds(
       [defaultBounds.minLat, defaultBounds.minLng],
       [defaultBounds.maxLat, defaultBounds.maxLng],
     );
+    map.invalidateSize({ animate: false, pan: false });
     map.fitBounds(bounds, { padding: [32, 32], maxZoom: 13 });
-    setTimeout(() => {
+    const timer = setTimeout(() => {
       suppressMoveRef.current = false;
     }, 100);
+    return () => clearTimeout(timer);
   }, [zoomTrigger, defaultBounds]);
 
   // Synchronize vector layers cleanly

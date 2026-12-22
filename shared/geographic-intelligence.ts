@@ -599,11 +599,23 @@ export type GeographicDataQualityQuery = z.infer<typeof geographicDataQualityQue
 // API Response DTOs
 // -----------------------------------------------------------------------------
 
+export const SPATIAL_ENGINE_HEALTH_STATES = [
+  'POSTGIS_READY',
+  'POSTGIS_SCHEMA_MISSING',
+  'POSTGIS_UNAVAILABLE',
+  'DETECTION_ERROR',
+] as const;
+export type SpatialEngineHealthState = (typeof SPATIAL_ENGINE_HEALTH_STATES)[number];
+
 export interface SpatialEngineStatusDto {
   mode: 'POSTGIS' | 'FALLBACK_GEOJSON';
   postgisInstalled: boolean;
   postgisVersion: string | null;
   srid: 4326;
+  health?: SpatialEngineHealthState;
+  fallbackReason?: string | null;
+  lastCheckedAt?: string;
+  degraded?: boolean;
 }
 
 export interface GeographicUnmappedItemDto {
@@ -805,6 +817,10 @@ export interface GeographicLeakageHotspotsResponseDto {
   items: readonly GeographicLeakageHotspotDto[];
   unmappedHotspots: readonly GeographicUnmappedItemDto[];
   truncated: boolean;
+  totalMatching?: number;
+  mappedCount?: number;
+  unmappedCount?: number;
+  duplicateCount?: number;
   provenance: ProvenanceViewDto;
 }
 

@@ -7,7 +7,7 @@ import { buildSyntheticDataset } from '../../server/db/seed/index.ts';
 import { wouldCreateHierarchyCycle } from '../../server/db/utils/hierarchy.ts';
 
 describe('Database schema & migration parity', () => {
-  it('defines 29 base tables in 0000 plus meter_window_schedules in 0004 matching Drizzle schema', () => {
+  it('defines 29 base tables in 0000, meter_window_schedules in 0004, 6 complaint tables in 0007, 6 infrastructure tables in 0008, and 3 data import tables in 0009 matching Drizzle schema', () => {
     const drizzleTableNames = Object.values(schema)
       .filter((entry) => isTable(entry))
       .map((table) => getTableName(table))
@@ -21,16 +21,60 @@ describe('Database schema & migration parity', () => {
       path.resolve(process.cwd(), 'server/db/migrations/0004_water_intelligence_schema.sql'),
       'utf8',
     );
+    const migration0007 = fs.readFileSync(
+      path.resolve(process.cwd(), 'server/db/migrations/0007_citizen_complaints_schema.sql'),
+      'utf8',
+    );
+    const migration0008 = fs.readFileSync(
+      path.resolve(process.cwd(), 'server/db/migrations/0008_infrastructure_intelligence_schema.sql'),
+      'utf8',
+    );
+    const migration0009 = fs.readFileSync(
+      path.resolve(process.cwd(), 'server/db/migrations/0009_data_imports_schema.sql'),
+      'utf8',
+    );
     const baseTables = [...migration0000.matchAll(/^CREATE TABLE ([a-z_]+) \(/gm)].map(
       (match) => match[1],
     );
     const stage7Tables = [
       ...migration0004.matchAll(/^CREATE TABLE IF NOT EXISTS ([a-z_]+) \(/gm),
     ].map((match) => match[1]);
+    const stage12Tables = [
+      ...migration0007.matchAll(/^CREATE TABLE IF NOT EXISTS ([a-z_]+) \(/gm),
+    ].map((match) => match[1]);
+    const stage13Tables = [
+      ...migration0008.matchAll(/^CREATE TABLE IF NOT EXISTS ([a-z_]+) \(/gm),
+    ].map((match) => match[1]);
+    const stage14Tables = [
+      ...migration0009.matchAll(/^CREATE TABLE IF NOT EXISTS ([a-z_]+) \(/gm),
+    ].map((match) => match[1]);
 
     expect(baseTables.length).toBe(29);
     expect(stage7Tables).toEqual(['meter_window_schedules']);
-    expect([...baseTables, ...stage7Tables].sort()).toEqual(drizzleTableNames);
+    expect(stage12Tables).toEqual([
+      'citizen_complaints',
+      'complaint_public_updates',
+      'complaint_assignments',
+      'complaint_investigations',
+      'complaint_corrective_actions',
+      'complaint_audit_events',
+    ]);
+    expect(stage13Tables).toEqual([
+      'infrastructure_registry_assets',
+      'infrastructure_inspections',
+      'infrastructure_maintenance_records',
+      'reservoir_observations',
+      'infrastructure_status_history',
+      'infrastructure_incident_links',
+    ]);
+    expect(stage14Tables).toEqual([
+      'data_import_batches',
+      'data_import_rows',
+      'data_import_audit_events',
+    ]);
+    expect(
+      [...baseTables, ...stage7Tables, ...stage12Tables, ...stage13Tables, ...stage14Tables].sort(),
+    ).toEqual(drizzleTableNames);
   });
 
   it('includes both partial unique indexes for nullable external_event_id telemetry idempotency', () => {
