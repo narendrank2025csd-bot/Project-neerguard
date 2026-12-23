@@ -26,9 +26,14 @@ import {
   type PublicExplorerMarkerDto,
   type PublicExplorerOverviewDto,
 } from '../../../shared/gis-explorer.ts';
+import {
+  publicWaterObservationsQuerySchema,
+  publicWaterResourcesQuerySchema,
+} from '../../../shared/water-resources.ts';
 import { AppError } from '../../middleware/error-handler.ts';
 import type { CitizenPortalService } from '../../services/citizen-portal.service.ts';
 import { GovernmentDataProvidersService } from '../../services/government-data-providers.service.ts';
+import { NWDP_VERIFIED_TAMIL_NADU_DATASETS } from '../../../shared/government-data-providers.ts';
 import type { InfrastructureIntelligenceService } from '../../services/infrastructure-intelligence.service.ts';
 
 const districtsQuerySchema = z
@@ -162,6 +167,29 @@ export function createPublicPortalRouter(deps: {
   router.get('/data-providers', (req, res) => {
     res.status(200).json({
       data: dataProvidersService.listProviders(),
+      meta: makeMeta(req, 'SYSTEM'),
+    });
+  });
+
+  router.get('/data-providers/nwdp-catalog', (req, res) => {
+    res.status(200).json({
+      data: {
+        portalOrigin: 'https://nwdp.nwic.gov.in',
+        verifiedAt: '2026-12-23',
+        datasets: NWDP_VERIFIED_TAMIL_NADU_DATASETS.map((d) => ({
+          datasetKey: d.datasetKey,
+          ckanPackageId: d.ckanPackageId,
+          titleEn: d.titleEn,
+          titleTa: d.titleTa,
+          agency: d.agency,
+          license: d.license,
+          updateFrequency: d.updateFrequency,
+          verifiedRecordCount: d.verifiedRecordCount,
+          targetCategory: d.targetCategory,
+          measurementType: d.measurementType,
+          unit: d.unit,
+        })),
+      },
       meta: makeMeta(req, 'SYSTEM'),
     });
   });
@@ -388,6 +416,117 @@ export function createPublicPortalRouter(deps: {
       res.status(200).json({
         data: payload,
         meta: makeMeta(req, syntheticMarkersIncluded ? 'SYNTHETIC_DEMO' : 'SYSTEM'),
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // --- Public Water Resources API (Strictly Active + Verified + Published + Non-Synthetic) ---
+
+  // Must remain registered before `/water-resources/:assetRef`.
+  router.get('/water-resources/summary/districts', async (req, res, next) => {
+    try {
+      if (!deps.infrastructureService) {
+        res.status(200).json({
+          data: { persistenceMode: 'UNCONFIGURED', districts: [] },
+          meta: makeMeta(req, 'SYSTEM'),
+        });
+        return;
+      }
+      const data = await deps.infrastructureService.getPublicDistrictWaterSummary();
+      res.status(200).json({
+        data,
+        meta: makeMeta(req, 'SYSTEM'),
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/water-resources', async (req, res, next) => {
+    const parsed = publicWaterResourcesQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      next(
+        new AppError(
+          400,
+          'VALIDATION_ERROR',
+          'Invalid water resource filter parameters.',
+          parsed.error.issues,
+        ),
+      );
+      return;
+    }
+    try {
+      if (!deps.infrastructureService) {
+        res.status(200).json({
+          data: {
+            items: [],
+            total: 0,
+            page: parsed.data.page,
+            limit: parsed.data.limit,
+            persistenceMode: 'UNCONFIGURED',
+          },
+          meta: makeMeta(req, 'SYSTEM'),
+        });
+        return;
+      }
+      const data = await deps.infrastructureService.listPublicWaterResources(parsed.data);
+      res.status(200).json({
+        data,
+        meta: makeMeta(req, 'SYSTEM'),
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/water-resources/:assetRef', async (req, res, next) => {
+    const assetRef = String(req.params.assetRef ?? '').trim();
+    if (assetRef.length < 3 || assetRef.length > 40) {
+      next(new AppError(400, 'VALIDATION_ERROR', 'Provide a valid water resource reference.'));
+      return;
+    }
+    const parsed = publicWaterObservationsQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      next(
+        new AppError(
+          400,
+          'VALIDATION_ERROR',
+          'Invalid observation query parameters.',
+          parsed.error.issues,
+        ),
+      );
+      return;
+    }
+    try {
+      if (!deps.infrastructureService) {
+        next(
+          new AppError(
+            404,
+            'WATER_RESOURCE_NOT_FOUND',
+            'No published water resource was found with that reference.',
+          ),
+        );
+        return;
+      }
+      const detail = await deps.infrastructureService.getPublicWaterResourceDetail(
+        assetRef,
+        parsed.data,
+      );
+      if (!detail) {
+        next(
+          new AppError(
+            404,
+            'WATER_RESOURCE_NOT_FOUND',
+            'No published water resource was found with that reference.',
+          ),
+        );
+        return;
+      }
+      res.status(200).json({
+        data: detail,
+        meta: makeMeta(req, 'SYSTEM'),
       });
     } catch (err) {
       next(err);

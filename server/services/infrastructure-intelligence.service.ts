@@ -21,6 +21,29 @@ import {
   type UpdateInfrastructureAssetInput,
   type UpdateInfrastructureStatusInput,
 } from '../../shared/infrastructure-intelligence.ts';
+import {
+  WATER_RESOURCE_CATEGORIES,
+  computeResourceCompleteness,
+  isEligibleForPublicExposure,
+  isVerificationStatusValidForPublication,
+  isWaterResourceCategory,
+  validateMeasurementCompatibility,
+  type DistrictWaterResourceSummaryDto,
+  type PublicWaterObservationDto,
+  type PublicWaterObservationsQuery,
+  type PublicWaterResourceDto,
+  type PublicWaterResourcesQuery,
+  type PublicationOverviewDto,
+  type PublishRecordInput,
+  type RecordWaterMeasurementInput,
+  type ToggleResourceActiveInput,
+  type UnpublishRecordInput,
+  type VerificationQueueItemDto,
+  type VerifyRecordInput,
+  type WaterResourceCategory,
+  type WaterResourceObservationDto,
+  type WaterResourcePublicationEventDto,
+} from '../../shared/water-resources.ts';
 import type { UserRole, VerificationStatus } from '../../shared/enums.ts';
 import type { AccessScope } from '../../shared/permissions.ts';
 import { defaultObservationMethodForOrigin } from '../../shared/provenance.ts';
@@ -613,6 +636,30 @@ export class InfrastructureIntelligenceService {
     return this.repository.mode;
   }
 
+  private enrichAsset(asset: InfrastructureAssetDto): InfrastructureAssetDto {
+    const obsCount =
+      (asset.waterObservations?.length ?? 0) + (asset.reservoirObservations?.length ?? 0);
+    return {
+      ...asset,
+      isActive: asset.isActive ?? true,
+      verificationStatus: asset.verificationStatus ?? 'UNVERIFIED',
+      publicationStatus: asset.publicationStatus ?? 'DRAFT',
+      waterObservations: asset.waterObservations ?? [],
+      publicationHistory: asset.publicationHistory ?? [],
+      completeness: computeResourceCompleteness({
+        nameEn: asset.nameEn,
+        nameTa: asset.nameTa,
+        lat: asset.lat,
+        lng: asset.lng,
+        capacityValue: asset.capacityValue,
+        sourceProvider: asset.sourceProvider ?? null,
+        sourceReference: asset.sourceReference ?? null,
+        installationDate: asset.installationDate,
+        observationCount: obsCount,
+      }),
+    };
+  }
+
   private canAccessDistrict(scope: AccessScope, asset: InfrastructureAssetDto): boolean {
     if (scope.hasStatewideRead) return true;
     return (
@@ -668,6 +715,19 @@ export class InfrastructureIntelligenceService {
       if (filters.conditionStatus && a.conditionStatus !== filters.conditionStatus) return false;
       if (filters.operationalStatus && a.operationalStatus !== filters.operationalStatus) return false;
       if (filters.dataSource && a.dataSource !== filters.dataSource) return false;
+      if (filters.isActive !== undefined && (a.isActive ?? true) !== filters.isActive) return false;
+      if (
+        filters.verificationStatus &&
+        (a.verificationStatus ?? 'UNVERIFIED') !== filters.verificationStatus
+      ) {
+        return false;
+      }
+      if (
+        filters.publicationStatus &&
+        (a.publicationStatus ?? 'DRAFT') !== filters.publicationStatus
+      ) {
+        return false;
+      }
       if (
         filters.minLat !== undefined &&
         filters.maxLat !== undefined &&
@@ -789,7 +849,7 @@ export class InfrastructureIntelligenceService {
     filters: InfrastructureFilterQuery = {},
   ): Promise<InfrastructureAssetDto[]> {
     const all = await this.repository.listAll();
-    return this.filterAssets(all, scope, filters);
+    return this.filterAssets(all, scope, filters).map((a) => this.enrichAsset(a));
   }
 
   async getAssetByRef(scope: AccessScope, assetRef: string): Promise<InfrastructureAssetDto> {
@@ -798,7 +858,7 @@ export class InfrastructureIntelligenceService {
       throw new AppError(404, 'ASSET_NOT_FOUND', 'Infrastructure asset not found.');
     }
     this.assertScope(scope, asset);
-    return asset;
+    return this.enrichAsset(asset);
   }
 
   async getMapFeatures(
@@ -889,11 +949,13 @@ export class InfrastructureIntelligenceService {
       capacityValue: input.capacityValue ?? null,
       capacityUnit: input.capacityUnit ?? null,
       dataSource: input.dataSource,
+      sourceProvider: input.sourceProvider ?? null,
+      sourceReference: input.sourceReference ?? null,
       technicalSpecs: input.technicalSpecs ?? {},
       actorUserId: actor.userId,
       actorRole: actor.role,
       createdAt: nowIso,
-    });
+    }).then((a) => this.enrichAsset(a));
   }
 
   async updateAsset(
@@ -915,9 +977,11 @@ export class InfrastructureIntelligenceService {
       capacityUnit: input.capacityUnit,
       maintenanceStatus: input.maintenanceStatus,
       dataSource: input.dataSource,
+      sourceProvider: input.sourceProvider,
+      sourceReference: input.sourceReference,
       technicalSpecs: input.technicalSpecs ?? undefined,
       updatedAt: new Date().toISOString(),
-    });
+    }).then((a) => this.enrichAsset(a));
   }
 
   async updateAssetStatus(
@@ -1076,5 +1140,785 @@ export class InfrastructureIntelligenceService {
   ): Promise<InfrastructureAssetDto> {
     const asset = await this.getAssetByRef(scope, assetRef);
     return this.repository.unlinkIncident(asset.id, linkId);
+  }
+
+  // --- Phase 5: Water Resource Management, 38-District Completeness & 3-Stage Workflow ---
+
+  async getDistrictSummary(
+    scope: AccessScope,
+    search?: string,
+  ): Promise<DistrictWaterResourceSummaryDto[]> {
+    const all = (await this.repository.listAll())
+      .filter((a) => this.canAccessDistrict(scope, a))
+      .map((a) => this.enrichAsset(a));
+    const searchLower = search?.trim().toLowerCase() ?? '';
+
+    return TN_DISTRICTS_REFERENCE.filter((d) => {
+      if (!searchLower) return true;
+      return `${d.code} ${d.nameEn} ${d.nameTa}`.toLowerCase().includes(searchLower);
+    }).map((d) => {
+      const districtAssets = all.filter(
+        (a) => a.districtCode.toUpperCase() === d.code.toUpperCase(),
+      );
+      const byCategory = WATER_RESOURCE_CATEGORIES.reduce(
+        (acc, c) => {
+          acc[c] = 0;
+          return acc;
+        },
+        {} as Record<WaterResourceCategory, number>,
+      );
+      let activeResources = 0;
+      let inactiveResources = 0;
+      let verifiedResources = 0;
+      let publishedResources = 0;
+      let incompleteResources = 0;
+      let observationCount = 0;
+      let pendingVerificationCount = 0;
+      let hasSyntheticData = false;
+
+      for (const a of districtAssets) {
+        if (isWaterResourceCategory(a.category)) {
+          byCategory[a.category] += 1;
+        }
+        if (a.isActive ?? true) activeResources += 1;
+        else inactiveResources += 1;
+        if (a.verificationStatus === 'VERIFIED') verifiedResources += 1;
+        if (a.publicationStatus === 'PUBLISHED') publishedResources += 1;
+        if (a.completeness && !a.completeness.isComplete) incompleteResources += 1;
+        if (a.verificationStatus === 'PENDING_VERIFICATION' || a.verificationStatus === 'UNVERIFIED') {
+          if (a.dataSource !== 'SYNTHETIC_DEMO') pendingVerificationCount += 1;
+        }
+        const wObs = a.waterObservations ?? [];
+        observationCount += wObs.length + a.reservoirObservations.length;
+        pendingVerificationCount += wObs.filter(
+          (o) => o.verificationStatus === 'PENDING_VERIFICATION' && o.dataOrigin !== 'SYNTHETIC_DEMO',
+        ).length;
+        if (a.dataSource === 'SYNTHETIC_DEMO') hasSyntheticData = true;
+      }
+
+      return {
+        districtCode: d.code,
+        districtNameEn: d.nameEn,
+        districtNameTa: d.nameTa,
+        totalResources: districtAssets.length,
+        activeResources,
+        inactiveResources,
+        verifiedResources,
+        publishedResources,
+        incompleteResources,
+        byCategory,
+        observationCount,
+        pendingVerificationCount,
+        hasSyntheticData,
+      };
+    });
+  }
+
+  async setAssetActive(
+    scope: AccessScope,
+    assetRef: string,
+    actor: InfrastructureActor,
+    input: ToggleResourceActiveInput,
+  ): Promise<InfrastructureAssetDto> {
+    const asset = await this.getAssetByRef(scope, assetRef);
+    const updated = await this.repository.setAssetActive({
+      assetId: asset.id,
+      assetRef: asset.assetRef,
+      expectedVersion: input.expectedVersion,
+      isActive: input.isActive,
+      reason: input.reason,
+      actorUserId: actor.userId,
+      actorRole: actor.role,
+      changedAt: new Date().toISOString(),
+    });
+    return this.enrichAsset(updated);
+  }
+
+  async recordWaterObservation(
+    scope: AccessScope,
+    assetRef: string,
+    actor: InfrastructureActor,
+    input: RecordWaterMeasurementInput,
+  ): Promise<{ asset: InfrastructureAssetDto; observation: WaterResourceObservationDto }> {
+    const asset = await this.getAssetByRef(scope, assetRef);
+    if ((asset.isActive ?? true) === false) {
+      throw new AppError(
+        409,
+        'RESOURCE_INACTIVE',
+        'Cannot record new measurements on a deactivated water resource.',
+      );
+    }
+
+    const compat = validateMeasurementCompatibility(input.measurementType, input.value, input.unit);
+    if (!compat.ok) {
+      throw new AppError(400, compat.code, compat.message);
+    }
+
+    const existingObs = asset.waterObservations ?? [];
+    if (input.supersedesObservationId) {
+      const target = existingObs.find((o) => o.id === input.supersedesObservationId);
+      if (!target) {
+        throw new AppError(
+          404,
+          'SUPERSEDED_OBSERVATION_NOT_FOUND',
+          'The referenced observation to correct was not found on this resource.',
+        );
+      }
+    } else {
+      const targetTime = new Date(input.observedAt).getTime();
+      const duplicate = existingObs.find(
+        (o) =>
+          o.measurementType === input.measurementType &&
+          o.unit === input.unit &&
+          o.value === input.value &&
+          new Date(o.observedAt).getTime() === targetTime,
+      );
+      if (duplicate) {
+        throw new AppError(
+          409,
+          'DUPLICATE_OBSERVATION',
+          'An identical measurement for this resource, metric, unit, and timestamp already exists. Submit a correction record with a reason instead.',
+        );
+      }
+    }
+
+    const initialVerification: VerificationStatus =
+      input.dataOrigin === 'SYNTHETIC_DEMO' ? 'UNVERIFIED' : 'PENDING_VERIFICATION';
+
+    const result = await this.repository.addWaterObservation({
+      assetId: asset.id,
+      assetRef: asset.assetRef,
+      measurementType: input.measurementType,
+      value: input.value,
+      unit: input.unit,
+      observedAt: new Date(input.observedAt).toISOString(),
+      dataOrigin: input.dataOrigin,
+      sourceProvider: input.sourceProvider ?? asset.sourceProvider ?? null,
+      sourceReference: input.sourceReference ?? asset.sourceReference ?? null,
+      collectionMethod: input.collectionMethod ?? defaultObservationMethodForOrigin(input.dataOrigin),
+      recordedByUserId: actor.userId,
+      recordedByRole: actor.role,
+      importBatchRef: input.importBatchRef ?? null,
+      verificationStatus: initialVerification,
+      supersedesObservationId: input.supersedesObservationId ?? null,
+      correctionReason: input.correctionReason ?? null,
+      recordedAt: new Date().toISOString(),
+    });
+    return { asset: this.enrichAsset(result.asset), observation: result.observation };
+  }
+
+  async verifyWaterObservation(
+    scope: AccessScope,
+    observationId: string,
+    actor: InfrastructureActor,
+    input: VerifyRecordInput,
+  ): Promise<{ asset: InfrastructureAssetDto; observation: WaterResourceObservationDto }> {
+    const found = await this.repository.findObservationById(observationId);
+    if (!found) {
+      throw new AppError(404, 'OBSERVATION_NOT_FOUND', 'Water resource observation not found.');
+    }
+    this.assertScope(scope, found.asset);
+
+    if (found.observation.dataOrigin === 'SYNTHETIC_DEMO' && input.decision === 'VERIFIED') {
+      throw new AppError(
+        400,
+        'SYNTHETIC_VERIFICATION_FORBIDDEN',
+        'Synthetic demonstration observations cannot be verified as official measurements.',
+      );
+    }
+
+    if (found.observation.recordedByUserId === actor.userId) {
+      throw new AppError(
+        403,
+        'SELF_VERIFICATION_FORBIDDEN',
+        'Separation of duties: the officer who recorded this measurement cannot verify or reject their own submission.',
+      );
+    }
+
+    const result = await this.repository.verifyWaterObservation(observationId, {
+      decision: input.decision,
+      note: input.note?.trim() || null,
+      actorUserId: actor.userId,
+      actorRole: actor.role,
+      verifiedAt: new Date().toISOString(),
+    });
+    return { asset: this.enrichAsset(result.asset), observation: result.observation };
+  }
+
+  async publishWaterObservation(
+    scope: AccessScope,
+    observationId: string,
+    actor: InfrastructureActor,
+    input: PublishRecordInput,
+  ): Promise<{ asset: InfrastructureAssetDto; observation: WaterResourceObservationDto }> {
+    const found = await this.repository.findObservationById(observationId);
+    if (!found) {
+      throw new AppError(404, 'OBSERVATION_NOT_FOUND', 'Water resource observation not found.');
+    }
+    this.assertScope(scope, found.asset);
+
+    if (found.observation.dataOrigin === 'SYNTHETIC_DEMO') {
+      throw new AppError(
+        400,
+        'SYNTHETIC_PUBLICATION_FORBIDDEN',
+        'Synthetic demonstration observations cannot be published to citizens.',
+      );
+    }
+
+    if (found.observation.recordedByUserId === actor.userId) {
+      throw new AppError(
+        403,
+        'SELF_PUBLICATION_FORBIDDEN',
+        'Separation of duties: the officer who recorded this measurement cannot publish their own submission.',
+      );
+    }
+
+    if (
+      !isVerificationStatusValidForPublication(
+        found.observation.dataOrigin,
+        found.observation.verificationStatus,
+      )
+    ) {
+      throw new AppError(
+        400,
+        'VERIFICATION_REQUIRED_FOR_PUBLICATION',
+        'Only independently verified non-synthetic observations may be published.',
+      );
+    }
+
+    const result = await this.repository.publishWaterObservation(observationId, {
+      note: input.note?.trim() || null,
+      actorUserId: actor.userId,
+      actorRole: actor.role,
+      changedAt: new Date().toISOString(),
+    });
+    return { asset: this.enrichAsset(result.asset), observation: result.observation };
+  }
+
+  async unpublishWaterObservation(
+    scope: AccessScope,
+    observationId: string,
+    actor: InfrastructureActor,
+    input: UnpublishRecordInput,
+  ): Promise<{ asset: InfrastructureAssetDto; observation: WaterResourceObservationDto }> {
+    const found = await this.repository.findObservationById(observationId);
+    if (!found) {
+      throw new AppError(404, 'OBSERVATION_NOT_FOUND', 'Water resource observation not found.');
+    }
+    this.assertScope(scope, found.asset);
+
+    const result = await this.repository.unpublishWaterObservation(observationId, {
+      note: input.note.trim(),
+      actorUserId: actor.userId,
+      actorRole: actor.role,
+      changedAt: new Date().toISOString(),
+    });
+    return { asset: this.enrichAsset(result.asset), observation: result.observation };
+  }
+
+  async verifyAsset(
+    scope: AccessScope,
+    assetRef: string,
+    actor: InfrastructureActor,
+    input: VerifyRecordInput,
+  ): Promise<InfrastructureAssetDto> {
+    const asset = await this.getAssetByRef(scope, assetRef);
+
+    if (asset.dataSource === 'SYNTHETIC_DEMO' && input.decision === 'VERIFIED') {
+      throw new AppError(
+        400,
+        'SYNTHETIC_VERIFICATION_FORBIDDEN',
+        'Synthetic demonstration resources cannot be verified as official records.',
+      );
+    }
+
+    if (asset.registeredByUserId && asset.registeredByUserId === actor.userId) {
+      throw new AppError(
+        403,
+        'SELF_VERIFICATION_FORBIDDEN',
+        'Separation of duties: the officer who registered this resource cannot verify or reject their own submission.',
+      );
+    }
+
+    const updated = await this.repository.verifyAsset(asset.id, {
+      decision: input.decision,
+      note: input.note?.trim() || null,
+      actorUserId: actor.userId,
+      actorRole: actor.role,
+      verifiedAt: new Date().toISOString(),
+    });
+    return this.enrichAsset(updated);
+  }
+
+  async publishAsset(
+    scope: AccessScope,
+    assetRef: string,
+    actor: InfrastructureActor,
+    input: PublishRecordInput,
+  ): Promise<InfrastructureAssetDto> {
+    const asset = await this.getAssetByRef(scope, assetRef);
+
+    if (asset.dataSource === 'SYNTHETIC_DEMO') {
+      throw new AppError(
+        400,
+        'SYNTHETIC_PUBLICATION_FORBIDDEN',
+        'Synthetic demonstration resources cannot be published to citizens.',
+      );
+    }
+
+    if (asset.registeredByUserId && asset.registeredByUserId === actor.userId) {
+      throw new AppError(
+        403,
+        'SELF_PUBLICATION_FORBIDDEN',
+        'Separation of duties: the officer who registered this resource cannot publish their own submission.',
+      );
+    }
+
+    if (
+      !isVerificationStatusValidForPublication(
+        asset.dataSource,
+        asset.verificationStatus ?? 'UNVERIFIED',
+      )
+    ) {
+      throw new AppError(
+        400,
+        'VERIFICATION_REQUIRED_FOR_PUBLICATION',
+        'Only independently verified non-synthetic resources may be published.',
+      );
+    }
+
+    const updated = await this.repository.publishAsset(asset.id, {
+      note: input.note?.trim() || null,
+      actorUserId: actor.userId,
+      actorRole: actor.role,
+      changedAt: new Date().toISOString(),
+    });
+    return this.enrichAsset(updated);
+  }
+
+  async unpublishAsset(
+    scope: AccessScope,
+    assetRef: string,
+    actor: InfrastructureActor,
+    input: UnpublishRecordInput,
+  ): Promise<InfrastructureAssetDto> {
+    const asset = await this.getAssetByRef(scope, assetRef);
+    const updated = await this.repository.unpublishAsset(asset.id, {
+      note: input.note.trim(),
+      actorUserId: actor.userId,
+      actorRole: actor.role,
+      changedAt: new Date().toISOString(),
+    });
+    return this.enrichAsset(updated);
+  }
+
+  async getVerificationQueue(scope: AccessScope): Promise<VerificationQueueItemDto[]> {
+    const assets = (await this.repository.listAll())
+      .filter((a) => this.canAccessDistrict(scope, a))
+      .map((a) => this.enrichAsset(a));
+
+    const queue: VerificationQueueItemDto[] = [];
+
+    for (const a of assets) {
+      const verStatus = a.verificationStatus ?? 'UNVERIFIED';
+      if (
+        (verStatus === 'PENDING_VERIFICATION' || verStatus === 'UNVERIFIED') &&
+        a.dataSource !== 'SYNTHETIC_DEMO'
+      ) {
+        queue.push({
+          entityType: 'RESOURCE',
+          id: a.assetRef,
+          assetRef: a.assetRef,
+          assetNameEn: a.nameEn,
+          assetNameTa: a.nameTa,
+          category: a.category,
+          districtCode: a.districtCode,
+          districtNameEn: a.districtNameEn,
+          dataOrigin: a.dataSource,
+          verificationStatus: verStatus,
+          publicationStatus: a.publicationStatus ?? 'DRAFT',
+          submittedByUserId: a.registeredByUserId ?? null,
+          submittedAt: a.createdAt,
+          sourceProvider: a.sourceProvider ?? null,
+          sourceReference: a.sourceReference ?? null,
+          measurementSummary: null,
+          isDuplicateWarning: false,
+        });
+      }
+
+      const wObs = a.waterObservations ?? [];
+      for (const obs of wObs) {
+        if (obs.verificationStatus === 'PENDING_VERIFICATION' && obs.dataOrigin !== 'SYNTHETIC_DEMO') {
+          const dupCount = wObs.filter(
+            (other) =>
+              other.id !== obs.id &&
+              other.measurementType === obs.measurementType &&
+              other.unit === obs.unit &&
+              other.observedAt.slice(0, 10) === obs.observedAt.slice(0, 10),
+          ).length;
+          queue.push({
+            entityType: 'OBSERVATION',
+            id: obs.id,
+            assetRef: a.assetRef,
+            assetNameEn: a.nameEn,
+            assetNameTa: a.nameTa,
+            category: a.category,
+            districtCode: a.districtCode,
+            districtNameEn: a.districtNameEn,
+            dataOrigin: obs.dataOrigin,
+            verificationStatus: obs.verificationStatus,
+            publicationStatus: obs.publicationStatus,
+            submittedByUserId: obs.recordedByUserId,
+            submittedAt: obs.recordedAt,
+            sourceProvider: obs.sourceProvider,
+            sourceReference: obs.sourceReference,
+            measurementSummary: {
+              measurementType: obs.measurementType,
+              value: obs.value,
+              unit: obs.unit,
+              observedAt: obs.observedAt,
+              collectionMethod: obs.collectionMethod,
+              supersedesObservationId: obs.supersedesObservationId,
+              correctionReason: obs.correctionReason,
+            },
+            isDuplicateWarning: dupCount > 0,
+          });
+        }
+      }
+    }
+
+    return queue.sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+  }
+
+  async getPublicationOverview(scope: AccessScope): Promise<PublicationOverviewDto> {
+    const assets = (await this.repository.listAll())
+      .filter((a) => this.canAccessDistrict(scope, a))
+      .map((a) => this.enrichAsset(a));
+
+    const items: VerificationQueueItemDto[] = [];
+    const history: WaterResourcePublicationEventDto[] = [];
+    let readyToPublishResources = 0;
+    let publishedResources = 0;
+    let unpublishedResources = 0;
+    let readyToPublishObservations = 0;
+    let publishedObservations = 0;
+    let unpublishedObservations = 0;
+
+    for (const a of assets) {
+      for (const e of a.publicationHistory ?? []) {
+        history.push(e);
+      }
+      const ver = a.verificationStatus ?? 'UNVERIFIED';
+      const pub = a.publicationStatus ?? 'DRAFT';
+      if (ver === 'VERIFIED' && a.dataSource !== 'SYNTHETIC_DEMO') {
+        if (pub === 'PUBLISHED') publishedResources += 1;
+        else if (pub === 'UNPUBLISHED') unpublishedResources += 1;
+        else readyToPublishResources += 1;
+
+        items.push({
+          entityType: 'RESOURCE',
+          id: a.assetRef,
+          assetRef: a.assetRef,
+          assetNameEn: a.nameEn,
+          assetNameTa: a.nameTa,
+          category: a.category,
+          districtCode: a.districtCode,
+          districtNameEn: a.districtNameEn,
+          dataOrigin: a.dataSource,
+          verificationStatus: ver,
+          publicationStatus: pub,
+          submittedByUserId: a.registeredByUserId ?? null,
+          submittedAt: a.verifiedAt ?? a.updatedAt,
+          sourceProvider: a.sourceProvider ?? null,
+          sourceReference: a.sourceReference ?? null,
+          measurementSummary: null,
+          isDuplicateWarning: false,
+        });
+      }
+
+      for (const obs of a.waterObservations ?? []) {
+        if (obs.verificationStatus === 'VERIFIED' && obs.dataOrigin !== 'SYNTHETIC_DEMO') {
+          if (obs.publicationStatus === 'PUBLISHED') publishedObservations += 1;
+          else if (obs.publicationStatus === 'UNPUBLISHED') unpublishedObservations += 1;
+          else readyToPublishObservations += 1;
+
+          items.push({
+            entityType: 'OBSERVATION',
+            id: obs.id,
+            assetRef: a.assetRef,
+            assetNameEn: a.nameEn,
+            assetNameTa: a.nameTa,
+            category: a.category,
+            districtCode: a.districtCode,
+            districtNameEn: a.districtNameEn,
+            dataOrigin: obs.dataOrigin,
+            verificationStatus: obs.verificationStatus,
+            publicationStatus: obs.publicationStatus,
+            submittedByUserId: obs.recordedByUserId,
+            submittedAt: obs.verifiedAt ?? obs.recordedAt,
+            sourceProvider: obs.sourceProvider,
+            sourceReference: obs.sourceReference,
+            measurementSummary: {
+              measurementType: obs.measurementType,
+              value: obs.value,
+              unit: obs.unit,
+              observedAt: obs.observedAt,
+              collectionMethod: obs.collectionMethod,
+              supersedesObservationId: obs.supersedesObservationId,
+              correctionReason: obs.correctionReason,
+            },
+            isDuplicateWarning: false,
+          });
+        }
+      }
+    }
+
+    history.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+    return {
+      readyToPublishResources,
+      publishedResources,
+      unpublishedResources,
+      readyToPublishObservations,
+      publishedObservations,
+      unpublishedObservations,
+      items: items.sort((a, b) => b.submittedAt.localeCompare(a.submittedAt)),
+      history: history.slice(0, 100),
+    };
+  }
+
+  private toPublicObservation(obs: WaterResourceObservationDto): PublicWaterObservationDto {
+    return {
+      measurementType: obs.measurementType,
+      value: obs.value,
+      unit: obs.unit,
+      observedAt: obs.observedAt,
+      dataOrigin: obs.dataOrigin,
+      sourceProvider: obs.sourceProvider,
+      sourceReference: obs.sourceReference,
+      collectionMethod: obs.collectionMethod,
+      verifiedAt: obs.verifiedAt!,
+      publishedAt: obs.publishedAt!,
+    };
+  }
+
+  async listPublicWaterResources(query: PublicWaterResourcesQuery): Promise<{
+    items: PublicWaterResourceDto[];
+    total: number;
+    page: number;
+    limit: number;
+    persistenceMode: 'POSTGRES' | 'IN_MEMORY_DEMO' | 'UNCONFIGURED';
+  }> {
+    if (this.repository.mode === 'UNCONFIGURED') {
+      return {
+        items: [],
+        total: 0,
+        page: query.page,
+        limit: query.limit,
+        persistenceMode: 'UNCONFIGURED',
+      };
+    }
+
+    const searchLower = query.search?.trim().toLowerCase() ?? '';
+    const all = await this.repository.listAll();
+    const eligible = all.filter((a) => {
+      if (!isWaterResourceCategory(a.category)) return false;
+      if (
+        !isEligibleForPublicExposure({
+          isActive: a.isActive ?? true,
+          dataOrigin: a.dataSource,
+          verificationStatus: a.verificationStatus ?? 'UNVERIFIED',
+          publicationStatus: a.publicationStatus ?? 'DRAFT',
+        })
+      ) {
+        return false;
+      }
+      if (query.districtCode && a.districtCode.toUpperCase() !== query.districtCode.toUpperCase()) {
+        return false;
+      }
+      if (query.category && a.category !== query.category) return false;
+      if (searchLower) {
+        const hay = `${a.assetRef} ${a.nameEn} ${a.nameTa} ${a.districtNameEn}`.toLowerCase();
+        if (!hay.includes(searchLower)) return false;
+      }
+      return true;
+    });
+
+    const total = eligible.length;
+    const offset = (query.page - 1) * query.limit;
+    const pageItems = eligible.slice(offset, offset + query.limit).map((a) => {
+      const pubObs = (a.waterObservations ?? [])
+        .filter((o) =>
+          isEligibleForPublicExposure({
+            isActive: true,
+            dataOrigin: o.dataOrigin,
+            verificationStatus: o.verificationStatus,
+            publicationStatus: o.publicationStatus,
+          }),
+        )
+        .sort((x, y) => y.observedAt.localeCompare(x.observedAt));
+
+      return {
+        assetRef: a.assetRef,
+        nameEn: a.nameEn,
+        nameTa: a.nameTa,
+        category: a.category as WaterResourceCategory,
+        districtCode: a.districtCode,
+        districtNameEn: a.districtNameEn,
+        districtNameTa: a.districtNameTa,
+        adminJurisdiction: a.adminJurisdiction,
+        lat: a.lat,
+        lng: a.lng,
+        coordinateStatus: a.coordinateStatus,
+        capacityValue: a.capacityValue,
+        capacityUnit: a.capacityUnit,
+        dataOrigin: a.dataSource,
+        sourceProvider: a.sourceProvider ?? null,
+        sourceReference: a.sourceReference ?? null,
+        verifiedAt: a.verifiedAt!,
+        publishedAt: a.publishedAt!,
+        latestObservation: pubObs[0] ? this.toPublicObservation(pubObs[0]) : null,
+      };
+    });
+
+    return {
+      items: pageItems,
+      total,
+      page: query.page,
+      limit: query.limit,
+      persistenceMode: this.repository.mode,
+    };
+  }
+
+  async getPublicWaterResourceDetail(
+    assetRef: string,
+    query: PublicWaterObservationsQuery,
+  ): Promise<{
+    resource: PublicWaterResourceDto;
+    observations: PublicWaterObservationDto[];
+    totalObservations: number;
+    page: number;
+    limit: number;
+  } | null> {
+    if (this.repository.mode === 'UNCONFIGURED') {
+      return null;
+    }
+
+    const asset = await this.repository.findByRef(assetRef);
+    if (!asset || !isWaterResourceCategory(asset.category)) return null;
+
+    if (
+      !isEligibleForPublicExposure({
+        isActive: asset.isActive ?? true,
+        dataOrigin: asset.dataSource,
+        verificationStatus: asset.verificationStatus ?? 'UNVERIFIED',
+        publicationStatus: asset.publicationStatus ?? 'DRAFT',
+      })
+    ) {
+      return null;
+    }
+
+    const fromMs = query.from ? new Date(query.from).getTime() : null;
+    const toMs = query.to ? new Date(query.to).getTime() : null;
+
+    const allPubObs = (asset.waterObservations ?? [])
+      .filter((o) => {
+        if (
+          !isEligibleForPublicExposure({
+            isActive: true,
+            dataOrigin: o.dataOrigin,
+            verificationStatus: o.verificationStatus,
+            publicationStatus: o.publicationStatus,
+          })
+        ) {
+          return false;
+        }
+        if (query.measurementType && o.measurementType !== query.measurementType) return false;
+        const obsMs = new Date(o.observedAt).getTime();
+        if (fromMs !== null && Number.isFinite(fromMs) && obsMs < fromMs) return false;
+        if (toMs !== null && Number.isFinite(toMs) && obsMs > toMs) return false;
+        return true;
+      })
+      .sort((a, b) => b.observedAt.localeCompare(a.observedAt));
+
+    const offset = (query.page - 1) * query.limit;
+    const pageObs = allPubObs.slice(offset, offset + query.limit).map((o) => this.toPublicObservation(o));
+
+    return {
+      resource: {
+        assetRef: asset.assetRef,
+        nameEn: asset.nameEn,
+        nameTa: asset.nameTa,
+        category: asset.category as WaterResourceCategory,
+        districtCode: asset.districtCode,
+        districtNameEn: asset.districtNameEn,
+        districtNameTa: asset.districtNameTa,
+        adminJurisdiction: asset.adminJurisdiction,
+        lat: asset.lat,
+        lng: asset.lng,
+        coordinateStatus: asset.coordinateStatus,
+        capacityValue: asset.capacityValue,
+        capacityUnit: asset.capacityUnit,
+        dataOrigin: asset.dataSource,
+        sourceProvider: asset.sourceProvider ?? null,
+        sourceReference: asset.sourceReference ?? null,
+        verifiedAt: asset.verifiedAt!,
+        publishedAt: asset.publishedAt!,
+        latestObservation: allPubObs[0] ? this.toPublicObservation(allPubObs[0]) : null,
+      },
+      observations: pageObs,
+      totalObservations: allPubObs.length,
+      page: query.page,
+      limit: query.limit,
+    };
+  }
+
+  async getPublicDistrictWaterSummary(): Promise<{
+    persistenceMode: 'POSTGRES' | 'IN_MEMORY_DEMO' | 'UNCONFIGURED';
+    districts: Array<{
+      districtCode: string;
+      districtNameEn: string;
+      districtNameTa: string;
+      publishedResourceCount: number;
+      byCategory: Record<WaterResourceCategory, number>;
+    }>;
+  }> {
+    const mode = this.repository.mode;
+    const all = mode === 'UNCONFIGURED' ? [] : await this.repository.listAll();
+    const published = all.filter(
+      (a) =>
+        isWaterResourceCategory(a.category) &&
+        isEligibleForPublicExposure({
+          isActive: a.isActive ?? true,
+          dataOrigin: a.dataSource,
+          verificationStatus: a.verificationStatus ?? 'UNVERIFIED',
+          publicationStatus: a.publicationStatus ?? 'DRAFT',
+        }),
+    );
+
+    const districts = TN_DISTRICTS_REFERENCE.map((d) => {
+      const matched = published.filter(
+        (a) => a.districtCode.toUpperCase() === d.code.toUpperCase(),
+      );
+      const byCategory = WATER_RESOURCE_CATEGORIES.reduce(
+        (acc, c) => {
+          acc[c] = 0;
+          return acc;
+        },
+        {} as Record<WaterResourceCategory, number>,
+      );
+      for (const m of matched) {
+        if (isWaterResourceCategory(m.category)) byCategory[m.category] += 1;
+      }
+      return {
+        districtCode: d.code,
+        districtNameEn: d.nameEn,
+        districtNameTa: d.nameTa,
+        publishedResourceCount: matched.length,
+        byCategory,
+      };
+    });
+
+    return { persistenceMode: mode, districts };
   }
 }

@@ -2,6 +2,7 @@ import { Menu, Search } from 'lucide-react';
 import type { AuthenticatedUserDto } from '../../../shared/auth.ts';
 import type { SupportedLocale } from '../../../shared/enums.ts';
 import type { Messages } from '../../i18n/index.ts';
+import { NeerguardLogo } from '../brand/NeerguardLogo.tsx';
 import { Tooltip } from '../ui/Tooltip.tsx';
 import { Breadcrumbs, type BreadcrumbItem } from './Breadcrumbs.tsx';
 import { LanguageSwitcher } from './LanguageSwitcher.tsx';
@@ -43,8 +44,9 @@ export function Topbar({
         >
           <Menu className="h-4 w-4" aria-hidden="true" />
         </button>
-        <span className="truncate text-sm font-semibold text-civic-navy sm:hidden">
-          {t.brand.shortName}
+        <span className="inline-flex min-w-0 items-center gap-1.5 text-sm font-semibold text-civic-navy sm:hidden">
+          <NeerguardLogo size="xs" variant="badge" />
+          <span className="truncate">{t.brand.shortName}</span>
         </span>
         <Breadcrumbs
           items={breadcrumbs}

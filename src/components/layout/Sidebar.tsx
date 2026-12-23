@@ -23,6 +23,7 @@ import { useState } from 'react';
 import type { NavGroupConfig } from '../../app/navigation.ts';
 import type { OperationalRouteDefinition, OperationalRouteId } from '../../app/route-config.ts';
 import type { Messages } from '../../i18n/index.ts';
+import { NeerguardLogo } from '../brand/NeerguardLogo.tsx';
 import { cn } from '../ui/cn.ts';
 import { Tooltip } from '../ui/Tooltip.tsx';
 
@@ -174,9 +175,7 @@ function SidebarBrand({ collapsed, t }: { collapsed: boolean; t: Messages }) {
         collapsed ? 'justify-center px-2' : 'gap-2.5',
       )}
     >
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-water-teal text-ink-inverse">
-        <Droplets className="h-4 w-4" aria-hidden="true" />
-      </div>
+      <NeerguardLogo size="sm" variant="mark" />
       {!collapsed ? (
         <span className="truncate text-sm font-semibold tracking-wide text-ink-inverse whitespace-nowrap">
           {t.brand.shortName}
@@ -254,9 +253,7 @@ export function Sidebar({
           >
             <div className="flex h-[var(--ng-topbar-height)] items-center justify-between border-b border-civic-slate px-4">
               <DialogPrimitive.Title className="flex items-center gap-2.5 text-sm font-semibold tracking-wide text-ink-inverse">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-water-teal text-ink-inverse">
-                  <Droplets className="h-4 w-4" aria-hidden="true" />
-                </span>
+                <NeerguardLogo size="sm" variant="mark" />
                 <span className="truncate">{t.brand.shortName}</span>
               </DialogPrimitive.Title>
               <DialogPrimitive.Description className="sr-only">

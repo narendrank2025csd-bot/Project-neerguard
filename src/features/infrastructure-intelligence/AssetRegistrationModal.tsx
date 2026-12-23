@@ -56,6 +56,8 @@ export function AssetRegistrationModal({
   const [maintenanceStatus, setMaintenanceStatus] =
     useState<InfrastructureMaintenanceStatus>('UP_TO_DATE');
   const [dataSource, setDataSource] = useState<InfrastructureDataSource>('MANUAL_ENTRY');
+  const [sourceProvider, setSourceProvider] = useState('');
+  const [sourceReference, setSourceReference] = useState('');
   const [installationDate, setInstallationDate] = useState('');
 
   // Category-specific optional specs
@@ -91,6 +93,8 @@ export function AssetRegistrationModal({
     setDiameterMm('');
     setLengthM('');
     setSensorType('');
+    setSourceProvider('');
+    setSourceReference('');
     setError(null);
   };
 
@@ -139,6 +143,8 @@ export function AssetRegistrationModal({
         conditionStatus,
         maintenanceStatus,
         dataSource,
+        sourceProvider: sourceProvider.trim() || null,
+        sourceReference: sourceReference.trim() || null,
         installationDate: installationDate.trim() || null,
         technicalSpecs: Object.keys(specs).length > 0 ? specs : undefined,
       });
@@ -291,6 +297,18 @@ export function AssetRegistrationModal({
               label="Installation Date (optional)"
               value={installationDate}
               onChange={(e) => setInstallationDate(e.target.value)}
+            />
+            <Input
+              label="Source Provider (optional)"
+              value={sourceProvider}
+              onChange={(e) => setSourceProvider(e.target.value)}
+              placeholder="e.g., TN WRD / CGWB / CMWSSB"
+            />
+            <Input
+              label="Source Reference (optional)"
+              value={sourceReference}
+              onChange={(e) => setSourceReference(e.target.value)}
+              placeholder="e.g., Official register or station code"
             />
           </div>
 

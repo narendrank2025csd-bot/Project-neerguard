@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import {
   ADMIN_USER_LIST_QUERY_SCHEMA,
   approveUserSchema,
@@ -15,6 +16,16 @@ import type { AuthenticationService } from '../../../services/authentication.ser
 import type { SecurityAuditRecorder } from '../../../services/permissions.service.ts';
 import type { SystemDataModeStatusDto } from '../../../../shared/api.ts';
 import type { UserApprovalService } from '../../../services/user-approval.service.ts';
+
+const USER_ID_PARAM_SCHEMA = z.string().uuid();
+
+function parseUserIdParam(rawId: string): string {
+  const parsed = USER_ID_PARAM_SCHEMA.safeParse(rawId);
+  if (!parsed.success) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'User ID must be a valid UUID.', parsed.error.issues);
+  }
+  return parsed.data;
+}
 
 export function createAdminUsersRouter(deps: {
   tokenVerifier: TokenVerifier;
@@ -69,7 +80,8 @@ export function createAdminUsersRouter(deps: {
     requirePermission(PERMISSIONS.USERS_READ),
     async (req, res, next) => {
       try {
-        const user = await deps.approvalService.getUserById(req.params.id);
+        const targetUserId = parseUserIdParam(req.params.id);
+        const user = await deps.approvalService.getUserById(targetUserId);
         res.status(200).json({
           data: user,
           meta: {
@@ -94,9 +106,10 @@ export function createAdminUsersRouter(deps: {
           next(new AppError(400, 'VALIDATION_ERROR', 'Invalid approval payload.', parsed.error.issues));
           return;
         }
+        const targetUserId = parseUserIdParam(req.params.id);
         const updated = await deps.approvalService.approveUser({
           actor: req.currentUser!,
-          targetUserId: req.params.id,
+          targetUserId,
           role: parsed.data.role,
           departmentId: parsed.data.departmentId,
           districtIds: parsed.data.districtIds,
@@ -128,9 +141,10 @@ export function createAdminUsersRouter(deps: {
           next(new AppError(400, 'VALIDATION_ERROR', 'Rejection reason is required.', parsed.error.issues));
           return;
         }
+        const targetUserId = parseUserIdParam(req.params.id);
         const updated = await deps.approvalService.rejectUser({
           actor: req.currentUser!,
-          targetUserId: req.params.id,
+          targetUserId,
           reason: parsed.data.reason,
           requestId: req.requestId ?? null,
         });
@@ -158,9 +172,10 @@ export function createAdminUsersRouter(deps: {
           next(new AppError(400, 'VALIDATION_ERROR', 'Suspension reason is required.', parsed.error.issues));
           return;
         }
+        const targetUserId = parseUserIdParam(req.params.id);
         const updated = await deps.approvalService.suspendUser({
           actor: req.currentUser!,
-          targetUserId: req.params.id,
+          targetUserId,
           reason: parsed.data.reason,
           requestId: req.requestId ?? null,
         });
@@ -188,9 +203,10 @@ export function createAdminUsersRouter(deps: {
           next(new AppError(400, 'VALIDATION_ERROR', 'Invalid access update payload.', parsed.error.issues));
           return;
         }
+        const targetUserId = parseUserIdParam(req.params.id);
         const updated = await deps.approvalService.updateAccess({
           actor: req.currentUser!,
-          targetUserId: req.params.id,
+          targetUserId,
           role: parsed.data.role,
           status: parsed.data.status,
           departmentId: parsed.data.departmentId,

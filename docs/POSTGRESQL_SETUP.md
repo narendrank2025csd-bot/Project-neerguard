@@ -35,7 +35,7 @@ In hosted environments, inject secrets via your platform's secret manager rather
    ```
 3. Copy `.env.example` to `.env` and fill in `SQL_*` and `SQL_ADMIN_*`.
 
-## 3. Apply Migrations `0000`–`0011` in Order
+## 3. Apply Migrations `0000`–`0012` in Order
 
 Migrations are immutable, SHA-256 checksummed, and applied lexically in individual transactions:
 
@@ -56,15 +56,16 @@ Ordered sequence:
 10. `0009_data_imports_schema.sql`
 11. `0010_unified_provenance_taxonomy.sql`
 12. `0011_tn_admin_directory_and_complaint_locations.sql`
+13. `0012_public_beta_readiness.sql`
 
-> **Note on existing `citizen_complaints.district_id` FK:** Migration `0007` links `citizen_complaints.district_id` to `districts(id)`. Migration `0011` preserves that constraint untouched and adds `tn_admin_districts`, `tn_local_bodies`, and nullable structured columns (`local_body_id`, `local_body_type`, `urban_rural`, `subdivision_id`, `ward_id`, `ward_label`, `locality_id`, `manual_locality`, `address_landmark`). Before accepting live citizen complaints for all 38 districts in PostgreSQL, ensure corresponding authoritative district rows exist in `districts` (without fabricating coordinates) or run an approved future migration relaxing `district_id` to reference `tn_admin_districts`.
+> **Note on `citizen_complaints.district_id` FK:** Migration `0012_public_beta_readiness.sql` makes `citizen_complaints.district_id` nullable (preserving the `ON DELETE RESTRICT` FK to `districts(id)`), adds `chk_citizen_complaints_district_code_format` (`^TN-[A-Z]{2,4}$`), and adds `idx_citizen_complaints_admin_district_status` so citizen complaints from all 38 official Tamil Nadu districts persist cleanly even before operational rows exist in `districts`.
 
 ## 4. Sync the Verified Tamil Nadu Administrative Directory
 
 After migrations complete, load the verified 38 districts, 25 municipal corporations, and 37 district panchayats idempotently:
 
 ```bash
-npx tsx server/db/scripts/sync-admin-directory.ts
+npm run db:sync-directory
 ```
 
 ## 5. Verify Database Health (Safe Diagnostics)

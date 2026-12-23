@@ -16,6 +16,17 @@ import type {
   UpdateInfrastructureAssetInput,
   UpdateInfrastructureStatusInput,
 } from '../../../shared/infrastructure-intelligence.ts';
+import type {
+  DistrictWaterResourceSummaryDto,
+  PublicationOverviewDto,
+  PublishRecordInput,
+  RecordWaterMeasurementInput,
+  ToggleResourceActiveInput,
+  UnpublishRecordInput,
+  VerificationQueueItemDto,
+  VerifyRecordInput,
+  WaterResourceObservationDto,
+} from '../../../shared/water-resources.ts';
 import { ApiClientError, apiRequest } from '../../lib/api-client.ts';
 import { useAuth } from '../auth/auth-context.tsx';
 
@@ -53,6 +64,15 @@ export function useInfrastructureIntelligence(filters: InfrastructureFilterState
   const [mapFeatures, setMapFeatures] = useState<readonly InfrastructureMapFeatureDto[]>([]);
   const [reservoirs, setReservoirs] = useState<readonly ReservoirSummaryDto[]>([]);
   const [facilities, setFacilities] = useState<FacilityMonitoringDto | null>(null);
+  const [districtSummary, setDistrictSummary] = useState<
+    readonly DistrictWaterResourceSummaryDto[]
+  >([]);
+  const [verificationQueue, setVerificationQueue] = useState<readonly VerificationQueueItemDto[]>(
+    [],
+  );
+  const [publicationOverview, setPublicationOverview] = useState<PublicationOverviewDto | null>(
+    null,
+  );
   const [loading, setLoading] = useState(true);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -82,28 +102,41 @@ export function useInfrastructureIntelligence(filters: InfrastructureFilterState
           ? `?districtCode=${encodeURIComponent(filters.districtCode)}`
           : '';
 
-        const [overviewRes, assetsRes, mapRes, resRes, facRes] = await Promise.all([
-          apiRequest<InfrastructureOverviewDto>('/api/v1/infrastructure/overview', {
-            method: 'GET',
-            idToken,
-          }),
-          apiRequest<InfrastructureAssetDto[]>(`/api/v1/infrastructure/assets${qs}`, {
-            method: 'GET',
-            idToken,
-          }),
-          apiRequest<InfrastructureMapFeatureDto[]>(`/api/v1/infrastructure/map-features${qs}`, {
-            method: 'GET',
-            idToken,
-          }),
-          apiRequest<ReservoirSummaryDto[]>(`/api/v1/infrastructure/reservoirs${districtQs}`, {
-            method: 'GET',
-            idToken,
-          }),
-          apiRequest<FacilityMonitoringDto>(`/api/v1/infrastructure/facilities${districtQs}`, {
-            method: 'GET',
-            idToken,
-          }),
-        ]);
+        const [overviewRes, assetsRes, mapRes, resRes, facRes, distRes, verRes, pubRes] =
+          await Promise.all([
+            apiRequest<InfrastructureOverviewDto>('/api/v1/infrastructure/overview', {
+              method: 'GET',
+              idToken,
+            }),
+            apiRequest<InfrastructureAssetDto[]>(`/api/v1/infrastructure/assets${qs}`, {
+              method: 'GET',
+              idToken,
+            }),
+            apiRequest<InfrastructureMapFeatureDto[]>(`/api/v1/infrastructure/map-features${qs}`, {
+              method: 'GET',
+              idToken,
+            }),
+            apiRequest<ReservoirSummaryDto[]>(`/api/v1/infrastructure/reservoirs${districtQs}`, {
+              method: 'GET',
+              idToken,
+            }),
+            apiRequest<FacilityMonitoringDto>(`/api/v1/infrastructure/facilities${districtQs}`, {
+              method: 'GET',
+              idToken,
+            }),
+            apiRequest<DistrictWaterResourceSummaryDto[]>(
+              '/api/v1/infrastructure/districts/summary',
+              { method: 'GET', idToken },
+            ),
+            apiRequest<VerificationQueueItemDto[]>('/api/v1/infrastructure/verification-queue', {
+              method: 'GET',
+              idToken,
+            }),
+            apiRequest<PublicationOverviewDto>('/api/v1/infrastructure/publication-overview', {
+              method: 'GET',
+              idToken,
+            }),
+          ]);
 
         if (!active) return;
         setOverview(overviewRes.data);
@@ -111,6 +144,9 @@ export function useInfrastructureIntelligence(filters: InfrastructureFilterState
         setMapFeatures(mapRes.data);
         setReservoirs(resRes.data);
         setFacilities(facRes.data);
+        setDistrictSummary(distRes.data);
+        setVerificationQueue(verRes.data);
+        setPublicationOverview(pubRes.data);
       } catch (err) {
         if (!active) return;
         if (err instanceof ApiClientError) {
@@ -270,12 +306,135 @@ export function useInfrastructureIntelligence(filters: InfrastructureFilterState
     [getToken, refresh],
   );
 
+  const setAssetActive = useCallback(
+    async (assetRef: string, input: ToggleResourceActiveInput) => {
+      const idToken = await getToken();
+      const updated = await apiRequest<InfrastructureAssetDto>(
+        `/api/v1/infrastructure/assets/${encodeURIComponent(assetRef)}/active`,
+        { method: 'POST', body: input, idToken },
+      );
+      refresh();
+      return updated.data;
+    },
+    [getToken, refresh],
+  );
+
+  const verifyAsset = useCallback(
+    async (assetRef: string, input: VerifyRecordInput) => {
+      const idToken = await getToken();
+      const updated = await apiRequest<InfrastructureAssetDto>(
+        `/api/v1/infrastructure/assets/${encodeURIComponent(assetRef)}/verify`,
+        { method: 'POST', body: input, idToken },
+      );
+      refresh();
+      return updated.data;
+    },
+    [getToken, refresh],
+  );
+
+  const publishAsset = useCallback(
+    async (assetRef: string, input: PublishRecordInput) => {
+      const idToken = await getToken();
+      const updated = await apiRequest<InfrastructureAssetDto>(
+        `/api/v1/infrastructure/assets/${encodeURIComponent(assetRef)}/publish`,
+        { method: 'POST', body: input, idToken },
+      );
+      refresh();
+      return updated.data;
+    },
+    [getToken, refresh],
+  );
+
+  const unpublishAsset = useCallback(
+    async (assetRef: string, input: UnpublishRecordInput) => {
+      const idToken = await getToken();
+      const updated = await apiRequest<InfrastructureAssetDto>(
+        `/api/v1/infrastructure/assets/${encodeURIComponent(assetRef)}/unpublish`,
+        { method: 'POST', body: input, idToken },
+      );
+      refresh();
+      return updated.data;
+    },
+    [getToken, refresh],
+  );
+
+  const recordWaterObservation = useCallback(
+    async (assetRef: string, input: RecordWaterMeasurementInput) => {
+      const idToken = await getToken();
+      const updated = await apiRequest<{
+        asset: InfrastructureAssetDto;
+        observation: WaterResourceObservationDto;
+      }>(`/api/v1/infrastructure/assets/${encodeURIComponent(assetRef)}/observations`, {
+        method: 'POST',
+        body: input,
+        idToken,
+      });
+      refresh();
+      return updated.data;
+    },
+    [getToken, refresh],
+  );
+
+  const verifyWaterObservation = useCallback(
+    async (observationId: string, input: VerifyRecordInput) => {
+      const idToken = await getToken();
+      const updated = await apiRequest<{
+        asset: InfrastructureAssetDto;
+        observation: WaterResourceObservationDto;
+      }>(`/api/v1/infrastructure/observations/${encodeURIComponent(observationId)}/verify`, {
+        method: 'POST',
+        body: input,
+        idToken,
+      });
+      refresh();
+      return updated.data;
+    },
+    [getToken, refresh],
+  );
+
+  const publishWaterObservation = useCallback(
+    async (observationId: string, input: PublishRecordInput) => {
+      const idToken = await getToken();
+      const updated = await apiRequest<{
+        asset: InfrastructureAssetDto;
+        observation: WaterResourceObservationDto;
+      }>(`/api/v1/infrastructure/observations/${encodeURIComponent(observationId)}/publish`, {
+        method: 'POST',
+        body: input,
+        idToken,
+      });
+      refresh();
+      return updated.data;
+    },
+    [getToken, refresh],
+  );
+
+  const unpublishWaterObservation = useCallback(
+    async (observationId: string, input: UnpublishRecordInput) => {
+      const idToken = await getToken();
+      const updated = await apiRequest<{
+        asset: InfrastructureAssetDto;
+        observation: WaterResourceObservationDto;
+      }>(`/api/v1/infrastructure/observations/${encodeURIComponent(observationId)}/unpublish`, {
+        method: 'POST',
+        body: input,
+        idToken,
+      });
+      refresh();
+      return updated.data;
+    },
+    [getToken, refresh],
+  );
+
   return {
     overview,
     assets,
     mapFeatures,
     reservoirs,
     facilities,
+    districtSummary,
+    verificationQueue,
+    publicationOverview,
     loading,
     errorCode,
     errorMessage,
@@ -283,9 +442,17 @@ export function useInfrastructureIntelligence(filters: InfrastructureFilterState
     createAsset,
     updateAsset,
     updateStatus,
+    setAssetActive,
+    verifyAsset,
+    publishAsset,
+    unpublishAsset,
     recordInspection,
     recordMaintenance,
     recordReservoirObservation,
+    recordWaterObservation,
+    verifyWaterObservation,
+    publishWaterObservation,
+    unpublishWaterObservation,
     linkIncident,
     unlinkIncident,
   };

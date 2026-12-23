@@ -2,7 +2,7 @@ import 'dotenv/config';
 import fs from 'node:fs';
 import path from 'node:path';
 import pg from 'pg';
-import { buildPoolConfig, loadDatabaseParams } from '../config.ts';
+import { buildAdminDatabaseEnv, buildPoolConfig, loadDatabaseParams } from '../config.ts';
 import { computeMigrationChecksum, listMigrationFiles } from '../utils/postgis-migration.ts';
 import { reconcilePostgisIfAvailable } from './enable-postgis.ts';
 
@@ -12,11 +12,7 @@ async function runMigrations(): Promise<void> {
   const args = new Set(process.argv.slice(2));
   const forcePostgisBackfill = args.has('--reconcile-postgis');
 
-  const params = loadDatabaseParams({
-    ...process.env,
-    SQL_USER: process.env.SQL_ADMIN_USER ?? process.env.SQL_USER,
-    SQL_PASSWORD: process.env.SQL_ADMIN_PASSWORD ?? process.env.SQL_PASSWORD,
-  });
+  const params = loadDatabaseParams(buildAdminDatabaseEnv(process.env));
 
   const pool = new pg.Pool(buildPoolConfig(params));
   const client = await pool.connect();

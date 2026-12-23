@@ -8,9 +8,17 @@ import {
   type VerificationStatus,
 } from './enums.ts';
 
+import {
+  type ResourceCompletenessDto,
+  type WaterPublicationStatus,
+  type WaterResourceObservationDto,
+  type WaterResourcePublicationEventDto,
+} from './water-resources.ts';
+
 /**
  * Stage 13 Water Infrastructure Intelligence shared contracts, validation schemas,
- * and deterministic helpers. Zero external AI or fabricated SCADA claims.
+ * and deterministic helpers. Extended additively in Phase 5 for Tamil Nadu water
+ * resource management across all 38 districts. Zero external AI or fabricated SCADA claims.
  */
 
 export const INFRASTRUCTURE_CATEGORIES = [
@@ -22,6 +30,10 @@ export const INFRASTRUCTURE_CATEGORIES = [
   'SUPPLY_CONNECTION',
   'MONITORING_STATION',
   'DISTRIBUTION_FACILITY',
+  'LAKE',
+  'TANK_POND',
+  'RIVER_STATION',
+  'GROUNDWATER_STATION',
 ] as const;
 
 export type InfrastructureCategory = (typeof INFRASTRUCTURE_CATEGORIES)[number];
@@ -218,6 +230,8 @@ export const createInfrastructureAssetSchema = z
     capacityValue: z.number().finite().positive().max(10000000).nullable().optional(),
     capacityUnit: z.enum(CAPACITY_UNITS).nullable().optional(),
     dataSource: z.enum(INFRASTRUCTURE_DATA_SOURCES).default('IMPORTED_UNVERIFIED'),
+    sourceProvider: z.string().trim().min(2).max(160).nullable().optional(),
+    sourceReference: z.string().trim().min(2).max(200).nullable().optional(),
     technicalSpecs: technicalSpecsSchema.nullable().optional(),
   })
   .superRefine(validateCategorySpecificFields);
@@ -248,6 +262,8 @@ export const updateInfrastructureAssetSchema = z
     capacityUnit: z.enum(CAPACITY_UNITS).nullable().optional(),
     maintenanceStatus: z.enum(INFRASTRUCTURE_MAINTENANCE_STATUSES).optional(),
     dataSource: z.enum(INFRASTRUCTURE_DATA_SOURCES).optional(),
+    sourceProvider: z.string().trim().min(2).max(160).nullable().optional(),
+    sourceReference: z.string().trim().min(2).max(200).nullable().optional(),
     technicalSpecs: technicalSpecsSchema.nullable().optional(),
     expectedVersion: z.number().int().positive(),
   })
@@ -322,6 +338,12 @@ export const infrastructureFilterQuerySchema = z
     conditionStatus: z.enum(INFRASTRUCTURE_HEALTH_STATUSES).optional(),
     operationalStatus: z.enum(INFRASTRUCTURE_OPERATIONAL_STATUSES).optional(),
     dataSource: z.enum(INFRASTRUCTURE_DATA_SOURCES).optional(),
+    isActive: z
+      .enum(['true', 'false'])
+      .transform((v) => v === 'true')
+      .optional(),
+    verificationStatus: z.enum(VERIFICATION_STATUSES).optional(),
+    publicationStatus: z.enum(['DRAFT', 'PUBLISHED', 'UNPUBLISHED']).optional(),
     minLat: z.coerce.number().finite().min(TN_COORD_BOUNDS.minLat).max(TN_COORD_BOUNDS.maxLat).optional(),
     maxLat: z.coerce.number().finite().min(TN_COORD_BOUNDS.minLat).max(TN_COORD_BOUNDS.maxLat).optional(),
     minLng: z.coerce.number().finite().min(TN_COORD_BOUNDS.minLng).max(TN_COORD_BOUNDS.maxLng).optional(),
@@ -421,6 +443,21 @@ export interface InfrastructureAssetDto {
   capacityUnit: CapacityUnit | null;
   lastInspectionAt: string | null;
   dataSource: InfrastructureDataSource;
+  sourceProvider?: string | null;
+  sourceReference?: string | null;
+  registeredByUserId?: string | null;
+  isActive?: boolean;
+  verificationStatus?: VerificationStatus;
+  verifiedByUserId?: string | null;
+  verifiedAt?: string | null;
+  verificationNote?: string | null;
+  publicationStatus?: WaterPublicationStatus;
+  publishedByUserId?: string | null;
+  publishedAt?: string | null;
+  unpublishedByUserId?: string | null;
+  unpublishedAt?: string | null;
+  publicationNote?: string | null;
+  completeness?: ResourceCompletenessDto;
   technicalSpecs: InfrastructureTechnicalSpecs;
   rowVersion: number;
   createdAt: string;
@@ -428,6 +465,8 @@ export interface InfrastructureAssetDto {
   inspections: readonly InfrastructureInspectionDto[];
   maintenanceRecords: readonly InfrastructureMaintenanceDto[];
   reservoirObservations: readonly ReservoirObservationDto[];
+  waterObservations?: readonly WaterResourceObservationDto[];
+  publicationHistory?: readonly WaterResourcePublicationEventDto[];
   statusHistory: readonly InfrastructureStatusHistoryDto[];
   incidentLinks: readonly InfrastructureIncidentLinkDto[];
 }
@@ -513,6 +552,8 @@ export function computeStoragePct(
 export function defaultCapacityUnitForCategory(category: InfrastructureCategory): CapacityUnit | null {
   switch (category) {
     case 'RESERVOIR':
+    case 'LAKE':
+    case 'TANK_POND':
       return 'MCM';
     case 'TREATMENT_PLANT':
       return 'MLD';

@@ -7,7 +7,7 @@ import { buildSyntheticDataset } from '../../server/db/seed/index.ts';
 import { wouldCreateHierarchyCycle } from '../../server/db/utils/hierarchy.ts';
 
 describe('Database schema & migration parity', () => {
-  it('defines 29 base tables in 0000, meter_window_schedules in 0004, 6 complaint tables in 0007, 6 infrastructure tables in 0008, and 3 data import tables in 0009 matching Drizzle schema', () => {
+  it('defines 29 base tables in 0000, meter_window_schedules in 0004, 6 complaint tables in 0007, 6 infrastructure tables in 0008, 3 data import tables in 0009, 5 directory tables in 0011, 2 water resource workflow tables in 0013, and 2 government source registry tables in 0014 matching Drizzle schema', () => {
     const drizzleTableNames = Object.values(schema)
       .filter((entry) => isTable(entry))
       .map((table) => getTableName(table))
@@ -40,6 +40,20 @@ describe('Database schema & migration parity', () => {
       ),
       'utf8',
     );
+    const migration0013 = fs.readFileSync(
+      path.resolve(
+        process.cwd(),
+        'server/db/migrations/0013_water_resource_management.sql',
+      ),
+      'utf8',
+    );
+    const migration0014 = fs.readFileSync(
+      path.resolve(
+        process.cwd(),
+        'server/db/migrations/0014_government_source_registry.sql',
+      ),
+      'utf8',
+    );
     const baseTables = [...migration0000.matchAll(/^CREATE TABLE ([a-z_]+) \(/gm)].map(
       (match) => match[1],
     );
@@ -57,6 +71,12 @@ describe('Database schema & migration parity', () => {
     ].map((match) => match[1]);
     const stage15bTables = [
       ...migration0011.matchAll(/^CREATE TABLE IF NOT EXISTS ([a-z_]+) \(/gm),
+    ].map((match) => match[1]);
+    const phase5Tables = [
+      ...migration0013.matchAll(/^CREATE TABLE IF NOT EXISTS ([a-z_]+) \(/gm),
+    ].map((match) => match[1]);
+    const phase6Tables = [
+      ...migration0014.matchAll(/^CREATE TABLE IF NOT EXISTS ([a-z_]+) \(/gm),
     ].map((match) => match[1]);
 
     expect(baseTables.length).toBe(29);
@@ -89,6 +109,14 @@ describe('Database schema & migration parity', () => {
       'tn_admin_wards',
       'tn_admin_localities',
     ]);
+    expect(phase5Tables).toEqual([
+      'water_resource_observations',
+      'water_resource_publication_history',
+    ]);
+    expect(phase6Tables).toEqual([
+      'government_data_sources',
+      'government_source_sync_runs',
+    ]);
     expect(
       [
         ...baseTables,
@@ -97,6 +125,8 @@ describe('Database schema & migration parity', () => {
         ...stage13Tables,
         ...stage14Tables,
         ...stage15bTables,
+        ...phase5Tables,
+        ...phase6Tables,
       ].sort(),
     ).toEqual(drizzleTableNames);
   });

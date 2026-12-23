@@ -18,6 +18,7 @@ import {
   recordInfrastructureMaintenanceSchema,
   recordReservoirObservationSchema,
 } from '../../shared/infrastructure-intelligence.ts';
+import { recordWaterMeasurementSchema } from '../../shared/water-resources.ts';
 import type { AccessScope } from '../../shared/permissions.ts';
 import {
   createInMemoryDataImportRepository,
@@ -430,6 +431,24 @@ export class DataImportsService {
             dataSource: batch.sourceClassification,
           });
           await this.infrastructureService.recordReservoirObservation(
+            scope,
+            String(data.assetRef),
+            actor,
+            parsed,
+          );
+        } else if (batch.datasetCategory === 'WATER_RESOURCE_OBSERVATIONS') {
+          const parsed = recordWaterMeasurementSchema.parse({
+            measurementType: data.measurementType,
+            value: data.value,
+            unit: data.unit,
+            observedAt: data.observedAt,
+            dataOrigin: batch.sourceClassification,
+            sourceProvider: data.sourceProvider ?? null,
+            sourceReference: data.sourceReference ?? null,
+            collectionMethod: data.collectionMethod ?? 'CSV_BATCH_IMPORT',
+            importBatchRef: batch.importRef,
+          });
+          await this.infrastructureService.recordWaterObservation(
             scope,
             String(data.assetRef),
             actor,

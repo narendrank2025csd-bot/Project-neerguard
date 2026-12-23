@@ -1,6 +1,7 @@
 import { AlertTriangle } from 'lucide-react';
 import { useState } from 'react';
 import type { SupportedLocale } from '../../../shared/enums.ts';
+import { NeerguardLogo } from '../../components/brand/NeerguardLogo.tsx';
 import { LanguageSwitcher } from '../../components/layout/LanguageSwitcher.tsx';
 import { ErrorState } from '../../components/ui/ErrorState.tsx';
 import type { Messages } from '../../i18n/index.ts';
@@ -75,9 +76,10 @@ export function CitizenPortalShell({
           <button
             type="button"
             onClick={() => setActiveTab('home')}
-            className="text-base font-semibold tracking-wide text-ink-inverse whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 text-base font-semibold tracking-wide text-ink-inverse whitespace-nowrap shrink-0 cursor-pointer"
           >
-            {t.brand.shortName}
+            <NeerguardLogo size="sm" variant="mark" />
+            <span>{t.brand.shortName}</span>
           </button>
 
           <nav
@@ -240,7 +242,10 @@ export function CitizenPortalShell({
       <footer className="border-t border-border-default bg-surface-card text-xs text-ink-muted">
         <div className="mx-auto grid max-w-[var(--ng-content-max-width)] grid-cols-1 gap-8 px-4 py-8 sm:grid-cols-3 sm:px-6">
           <div className="space-y-2">
-            <p className="text-sm font-semibold text-civic-navy">{t.brand.name}</p>
+            <div className="flex items-center gap-2">
+              <NeerguardLogo size="xs" variant="badge" />
+              <p className="text-sm font-semibold text-civic-navy">{t.brand.name}</p>
+            </div>
             <p>{pt.footer.authority}</p>
             <p className="leading-relaxed">{pt.footer.demoDisclosure}</p>
           </div>

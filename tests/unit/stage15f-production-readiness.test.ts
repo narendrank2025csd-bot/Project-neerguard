@@ -47,11 +47,11 @@ describe('Stage 15F — Production Database Integration & Public Beta Readiness'
     expect(isConnectionError({ code: '28000', message: 'invalid authorization' })).toBe(true);
   });
 
-  it('maintains sequential forward-only migrations through 0012 without destructive DDL', () => {
+  it('maintains sequential forward-only migrations through 0014 without destructive DDL', () => {
     const migrationsDir = path.resolve(process.cwd(), 'server/db/migrations');
     const files = listMigrationFiles(migrationsDir);
-    expect(files.length).toBeGreaterThanOrEqual(13);
-    expect(files[files.length - 1]).toBe('0012_public_beta_readiness.sql');
+    expect(files.length).toBeGreaterThanOrEqual(15);
+    expect(files[files.length - 1]).toBe('0014_government_source_registry.sql');
 
     const sql0012 = fs.readFileSync(path.join(migrationsDir, '0012_public_beta_readiness.sql'), 'utf8');
     expect(sql0012).toContain('ALTER COLUMN district_id DROP NOT NULL');

@@ -21,6 +21,7 @@ import {
 import { DataImportBatchDetail } from './DataImportBatchDetail.tsx';
 import { DataImportWizardModal } from './DataImportWizardModal.tsx';
 import { DataReadinessStrip } from './DataReadinessStrip.tsx';
+import { GovernmentSourcesPanel } from './GovernmentSourcesPanel.tsx';
 import { useDataImports } from './useDataImports.ts';
 
 function statusBadgeTone(status: DataImportStatus): BadgeTone {
@@ -51,6 +52,7 @@ export function DataImportsView({ profile, locale, t }: DataImportsViewProps) {
   const dt = t.dataImports;
   const di = useDataImports();
   const [wizardOpen, setWizardOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<'batches' | 'sources'>('batches');
   const [selectedDetail, setSelectedDetail] = useState<DataImportBatchDetailDto | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
 
@@ -130,6 +132,23 @@ export function DataImportsView({ profile, locale, t }: DataImportsViewProps) {
 
       {di.readiness ? <DataReadinessStrip t={t} readinessOverride={di.readiness} /> : null}
 
+      <div className="flex flex-wrap gap-2 border-b border-border-default pb-2">
+        <Button
+          size="sm"
+          variant={activeTab === 'batches' ? 'primary' : 'outline'}
+          onClick={() => setActiveTab('batches')}
+        >
+          {dt.tabs.batches}
+        </Button>
+        <Button
+          size="sm"
+          variant={activeTab === 'sources' ? 'primary' : 'outline'}
+          onClick={() => setActiveTab('sources')}
+        >
+          {dt.tabs.sources}
+        </Button>
+      </div>
+
       {detailError ? (
         <div
           role="alert"
@@ -139,7 +158,18 @@ export function DataImportsView({ profile, locale, t }: DataImportsViewProps) {
         </div>
       ) : null}
 
-      {di.errorCode ? (
+      {activeTab === 'sources' ? (
+        <GovernmentSourcesPanel
+          locale={locale}
+          t={t}
+          canStage={canUpload}
+          onStagedBatch={(batch) => {
+            setSelectedDetail(batch);
+            setActiveTab('batches');
+            di.refresh();
+          }}
+        />
+      ) : di.errorCode ? (
         <ErrorState
           title={dt.errorTitle}
           description={di.errorMessage ?? dt.errorTitle}

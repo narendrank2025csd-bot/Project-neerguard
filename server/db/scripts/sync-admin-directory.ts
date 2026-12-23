@@ -3,7 +3,7 @@ import {
   TN_ADMIN_DISTRICTS,
   TN_LOCAL_BODIES,
 } from '../../../shared/tn-admin-directory.ts';
-import { buildPoolConfig, loadDatabaseParams } from '../config.ts';
+import { buildAdminDatabaseEnv, buildPoolConfig, loadDatabaseParams } from '../config.ts';
 import pg from 'pg';
 
 /**
@@ -12,11 +12,7 @@ import pg from 'pg';
  * migration 0011. Uses SQL_ADMIN_* credentials strictly for maintenance loads.
  */
 async function syncAdminDirectory(): Promise<void> {
-  const params = loadDatabaseParams({
-    ...process.env,
-    SQL_USER: process.env.SQL_ADMIN_USER ?? process.env.SQL_USER,
-    SQL_PASSWORD: process.env.SQL_ADMIN_PASSWORD ?? process.env.SQL_PASSWORD,
-  });
+  const params = loadDatabaseParams(buildAdminDatabaseEnv(process.env));
 
   const pool = new pg.Pool(buildPoolConfig(params));
   const client = await pool.connect();

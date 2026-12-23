@@ -103,7 +103,10 @@ export function wrapDatabaseError(error: unknown, contextMessage: string): Datab
     (pgErr.message.includes('audit_logs is append-only') ||
       pgErr.message.includes('complaint_audit_events is append-only') ||
       pgErr.message.includes('infrastructure_status_history is append-only') ||
-      pgErr.message.includes('data_import_audit_events is append-only'))
+      pgErr.message.includes('data_import_audit_events is append-only') ||
+      pgErr.message.includes('water_resource_publication_history is append-only') ||
+      pgErr.message.includes('water_resource_observations measurements are immutable') ||
+      pgErr.message.includes('government_source_sync_runs is append-only'))
   ) {
     return new DatabaseError('AUDIT_IMMUTABLE', 'Audit logs are immutable and cannot be modified', {
       cause: error,

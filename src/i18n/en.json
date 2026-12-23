@@ -1686,9 +1686,12 @@
     "readOnlyNotice": "Your role has read-only access. Asset registration, edits, and status updates require Engineer permissions within assigned districts.",
     "tabs": {
       "registry": "Asset Registry",
+      "districts": "38 Districts",
       "map": "Geographic Map",
       "reservoirs": "Reservoirs",
       "facilities": "Treatment & Pumping",
+      "verification": "Verification Queue",
+      "publication": "Publication",
       "health": "Health Summary"
     },
     "actions": {
@@ -1703,6 +1706,13 @@
       "recordInspection": "Record Inspection",
       "recordMaintenance": "Record Maintenance",
       "recordObservation": "Record Observation",
+      "recordMeasurement": "Record Measurement",
+      "verifyApprove": "Approve",
+      "verifyReject": "Reject",
+      "publish": "Publish",
+      "unpublish": "Unpublish",
+      "activate": "Activate",
+      "deactivate": "Deactivate",
       "linkIncident": "Link Incident",
       "unlink": "Remove Link"
     },
@@ -1730,7 +1740,11 @@
       "PIPELINE": "Distribution Pipeline",
       "SUPPLY_CONNECTION": "Supply Connection",
       "MONITORING_STATION": "Monitoring Station",
-      "DISTRIBUTION_FACILITY": "Distribution Facility"
+      "DISTRIBUTION_FACILITY": "Distribution Facility",
+      "LAKE": "Lake",
+      "TANK_POND": "Tank / Pond",
+      "RIVER_STATION": "River Monitoring Station",
+      "GROUNDWATER_STATION": "Groundwater Station"
     },
     "conditions": {
       "GOOD": "Good Condition",
@@ -1767,6 +1781,28 @@
       "PENDING_VERIFICATION": "Pending Verification",
       "VERIFIED": "Verified",
       "REJECTED": "Rejected"
+    },
+    "publicationStatuses": {
+      "DRAFT": "Draft",
+      "PUBLISHED": "Published",
+      "UNPUBLISHED": "Unpublished"
+    },
+    "waterWorkflow": {
+      "districtsTitle": "38 Tamil Nadu Districts — Water Resource Coverage",
+      "districtsSearch": "Search district name or code...",
+      "verificationTitle": "Verification Queue (Stage B)",
+      "verificationEmpty": "No pending non-synthetic resources or observations require verification.",
+      "selfVerifyNotice": "You cannot verify or publish your own submitted records (separation of duties).",
+      "duplicateWarning": "Possible duplicate on same date",
+      "publicationTitle": "Publication Management (Stage C)",
+      "publicationEmpty": "No verified non-synthetic records are ready for publication yet.",
+      "historyTitle": "Immutable Publication & Workflow History",
+      "reasonPlaceholder": "Enter reason (required for reject / unpublish / deactivate)...",
+      "measurementsTab": "Measurements",
+      "completenessLabel": "Completeness",
+      "incompleteBadge": "Incomplete",
+      "inactiveBadge": "Inactive",
+      "publicEligibleNote": "Only active, independently verified, non-synthetic, published records are exposed to citizens."
     },
     "quality": {
       "MEASURED": "Measured",
@@ -1865,7 +1901,8 @@
       "DISTRIBUTION_FACILITIES": "Distribution Facilities",
       "INFRASTRUCTURE_INSPECTIONS": "Infrastructure Inspections",
       "MAINTENANCE_RECORDS": "Maintenance Records",
-      "RESERVOIR_OBSERVATIONS": "Reservoir Observations"
+      "RESERVOIR_OBSERVATIONS": "Reservoir Observations",
+      "WATER_RESOURCE_OBSERVATIONS": "Water Resource Observations"
     },
     "metrics": {
       "verifiedAssets": "Verified Assets",
@@ -1911,6 +1948,28 @@
       "emptyAudit": "No audit entries recorded."
     },
     "emptyBatches": "No CSV data import batches have been uploaded yet.",
-    "errorTitle": "Unable to load data imports"
+    "errorTitle": "Unable to load data imports",
+    "tabs": {
+      "batches": "Import Batches",
+      "sources": "Official Sources & Live API"
+    },
+    "govSources": {
+      "title": "Official Government Water Data Sources",
+      "subtitle": "Live-verified agency connections and read-only National Water Data Portal (NWDP CKAN) dataset catalog. Fetched records are always staged as IMPORTED_UNVERIFIED for independent officer verification.",
+      "catalogTitle": "Verified Tamil Nadu Datasets (NWDP CKAN DataStore)",
+      "discoverTitle": "Live NWDP Dataset Discovery",
+      "discoverPlaceholder": "Search e.g. Tamil Nadu groundwater, river, quality...",
+      "discoverButton": "Search Live Portal",
+      "previewButton": "Fetch Live Preview",
+      "stageButton": "Stage Batch for Review",
+      "previewTitle": "Live Record Preview & District Mapping",
+      "totalRecords": "Upstream Records",
+      "fetchedLabel": "Fetched",
+      "validLabel": "Valid",
+      "invalidLabel": "Invalid",
+      "unmappedLabel": "Unmapped District",
+      "dbNotice": "Staging into import batches requires a connected PostgreSQL database. Read-only live previews remain available from NWDP CKAN.",
+      "stagedOk": "Staged {count} records as batch {ref} (IMPORTED_UNVERIFIED)."
+    }
   }
 }

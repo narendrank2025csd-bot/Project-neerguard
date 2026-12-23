@@ -36,19 +36,32 @@ import {
   dataSourceBadgeTone,
   formatInfraDate,
   operationalBadgeTone,
+  publicationBadgeTone,
   TN_DISTRICT_OPTIONS,
+  verificationBadgeTone,
 } from './constants.ts';
+import { DistrictDirectoryPanel } from './DistrictDirectoryPanel.tsx';
 import { FacilitiesMonitoringPanel } from './FacilitiesMonitoringPanel.tsx';
 import { InfrastructureAssetDrawer } from './InfrastructureAssetDrawer.tsx';
 import { InfrastructureMapPanel } from './InfrastructureMapPanel.tsx';
+import { PublicationPanel } from './PublicationPanel.tsx';
 import { ReservoirIntelligencePanel } from './ReservoirIntelligencePanel.tsx';
+import { VerificationQueuePanel } from './VerificationQueuePanel.tsx';
 import {
   DEFAULT_INFRASTRUCTURE_FILTERS,
   useInfrastructureIntelligence,
   type InfrastructureFilterState,
 } from './useInfrastructureIntelligence.ts';
 
-type WorkspaceTab = 'registry' | 'map' | 'reservoirs' | 'facilities' | 'health';
+type WorkspaceTab =
+  | 'registry'
+  | 'districts'
+  | 'map'
+  | 'reservoirs'
+  | 'facilities'
+  | 'verification'
+  | 'publication'
+  | 'health';
 
 export interface InfrastructureIntelligenceViewProps {
   profile: AuthenticatedUserDto;
@@ -71,6 +84,10 @@ export function InfrastructureIntelligenceView({
 
   const canWrite = hasPermission(profile.role, PERMISSIONS.WATER_BALANCE_WRITE);
   const canInspect = canWrite || hasPermission(profile.role, PERMISSIONS.INSPECTIONS_EXECUTE);
+  const canVerify =
+    hasPermission(profile.role, PERMISSIONS.INSPECTIONS_VERIFY) ||
+    hasPermission(profile.role, PERMISSIONS.INSPECTIONS_CLOSE);
+  const canPublish = hasPermission(profile.role, PERMISSIONS.INSPECTIONS_CLOSE);
   const canLink =
     canWrite ||
     hasPermission(profile.role, PERMISSIONS.INSPECTIONS_ASSIGN) ||
@@ -219,9 +236,15 @@ export function InfrastructureIntelligenceView({
         {(
           [
             { id: 'registry', label: it.tabs.registry },
+            { id: 'districts', label: it.tabs.districts },
             { id: 'map', label: it.tabs.map },
             { id: 'reservoirs', label: it.tabs.reservoirs },
             { id: 'facilities', label: it.tabs.facilities },
+            {
+              id: 'verification',
+              label: `${it.tabs.verification} (${ii.verificationQueue.length})`,
+            },
+            { id: 'publication', label: it.tabs.publication },
             { id: 'health', label: it.tabs.health },
           ] as Array<{ id: WorkspaceTab; label: string }>
         ).map((item) => (
@@ -377,6 +400,8 @@ export function InfrastructureIntelligenceView({
                           <div className="text-[11px] text-ink-muted">
                             {asset.adminJurisdiction}
                             {asset.coordinateStatus === 'UNMAPPED' ? ' · UNMAPPED' : ''}
+                            {(asset.isActive ?? true) === false ? ` · ${it.waterWorkflow.inactiveBadge}` : ''}
+                            {asset.completeness ? ` · ${asset.completeness.scorePct}%` : ''}
                           </div>
                         </td>
                         <td className="px-4 py-2.5 text-ink-secondary whitespace-nowrap">
@@ -396,9 +421,21 @@ export function InfrastructureIntelligenceView({
                           </Badge>
                         </td>
                         <td className="px-4 py-2.5 whitespace-nowrap">
-                          <Badge tone={dataSourceBadgeTone(asset.dataSource)}>
-                            {it.dataSources[asset.dataSource]}
-                          </Badge>
+                          <div className="flex flex-wrap items-center gap-1">
+                            <Badge tone={dataSourceBadgeTone(asset.dataSource)}>
+                              {it.dataSources[asset.dataSource]}
+                            </Badge>
+                            {asset.verificationStatus === 'VERIFIED' ? (
+                              <Badge tone={verificationBadgeTone('VERIFIED')}>
+                                {it.verificationStatuses.VERIFIED}
+                              </Badge>
+                            ) : null}
+                            {asset.publicationStatus === 'PUBLISHED' ? (
+                              <Badge tone={publicationBadgeTone('PUBLISHED')}>
+                                {it.publicationStatuses.PUBLISHED}
+                              </Badge>
+                            ) : null}
+                          </div>
                         </td>
                         <td className="px-4 py-2.5 text-ink-muted tabular-nums whitespace-nowrap">
                           {formatInfraDate(asset.lastInspectionAt, locale)}
@@ -409,6 +446,56 @@ export function InfrastructureIntelligenceView({
                 </table>
               </Card>
             )
+          ) : null}
+
+          {tab === 'districts' ? (
+            <DistrictDirectoryPanel
+              districts={ii.districtSummary}
+              locale={locale}
+              t={t}
+              onSelectDistrict={(code) => {
+                setFilters((p) => ({ ...p, districtCode: code }));
+                setTab('registry');
+              }}
+            />
+          ) : null}
+
+          {tab === 'verification' ? (
+            <VerificationQueuePanel
+              items={ii.verificationQueue}
+              currentUserId={profile.id}
+              canVerify={canVerify}
+              locale={locale}
+              t={t}
+              onVerifyAsset={async (ref, input) => {
+                await ii.verifyAsset(ref, input);
+              }}
+              onVerifyObservation={async (id, input) => {
+                await ii.verifyWaterObservation(id, input);
+              }}
+            />
+          ) : null}
+
+          {tab === 'publication' ? (
+            <PublicationPanel
+              overview={ii.publicationOverview}
+              currentUserId={profile.id}
+              canPublish={canPublish}
+              locale={locale}
+              t={t}
+              onPublishAsset={async (ref, input) => {
+                await ii.publishAsset(ref, input);
+              }}
+              onUnpublishAsset={async (ref, input) => {
+                await ii.unpublishAsset(ref, input);
+              }}
+              onPublishObservation={async (id, input) => {
+                await ii.publishWaterObservation(id, input);
+              }}
+              onUnpublishObservation={async (id, input) => {
+                await ii.unpublishWaterObservation(id, input);
+              }}
+            />
           ) : null}
 
           <div className={tab === 'map' ? 'block' : 'hidden'}>
@@ -520,6 +607,8 @@ export function InfrastructureIntelligenceView({
         onRecordMaintenance={ii.recordMaintenance}
         onLinkIncident={ii.linkIncident}
         onUnlinkIncident={ii.unlinkIncident}
+        onSetActive={ii.setAssetActive}
+        onRecordWaterObservation={ii.recordWaterObservation}
       />
     </section>
   );

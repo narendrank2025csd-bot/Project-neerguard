@@ -46,11 +46,45 @@ export function buildPoolConfig(params: DatabaseConnectionParams): PoolConfig {
   };
 }
 
+/**
+ * Returns the first non-empty (after trimming) string among primary, fallback,
+ * and defaultValue. Prevents empty `.env` placeholders (e.g. `SQL_ADMIN_USER=`)
+ * from suppressing fallback values via nullish coalescing (`??`).
+ */
+export function resolveNonEmptyEnv(
+  primary: string | undefined,
+  fallback?: string | undefined,
+  defaultValue = '',
+): string {
+  if (typeof primary === 'string' && primary.trim().length > 0) {
+    return primary.trim();
+  }
+  if (typeof fallback === 'string' && fallback.trim().length > 0) {
+    return fallback.trim();
+  }
+  return defaultValue;
+}
+
+/**
+ * Builds an env snapshot for DDL/maintenance scripts (`migrate`, `sync-admin-directory`,
+ * `enable-postgis`, `reset-dev`), preferring non-empty `SQL_ADMIN_*` credentials and
+ * cleanly falling back to `SQL_USER` / `SQL_PASSWORD` when admin vars are blank.
+ */
+export function buildAdminDatabaseEnv(
+  source: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
+  return {
+    ...source,
+    SQL_USER: resolveNonEmptyEnv(source.SQL_ADMIN_USER, source.SQL_USER) || undefined,
+    SQL_PASSWORD: resolveNonEmptyEnv(source.SQL_ADMIN_PASSWORD, source.SQL_PASSWORD) || undefined,
+  };
+}
+
 export function hasLocalDatabaseEnv(source: NodeJS.ProcessEnv = process.env): boolean {
   return Boolean(
-    source.SQL_HOST &&
-      source.SQL_DB_NAME &&
-      source.SQL_USER &&
-      source.SQL_PASSWORD,
+    source.SQL_HOST?.trim() &&
+      source.SQL_DB_NAME?.trim() &&
+      source.SQL_USER?.trim() &&
+      source.SQL_PASSWORD?.trim(),
   );
 }

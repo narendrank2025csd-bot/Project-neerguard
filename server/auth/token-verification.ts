@@ -46,6 +46,16 @@ function mapFirebaseAuthError(error: unknown): AppError {
 }
 
 /**
+ * Determines whether Firebase Admin ID token revocation checks can be performed
+ * with the current server credentials (service account JSON or Cloud Run ADC).
+ */
+export function shouldCheckTokenRevocation(source: NodeJS.ProcessEnv = process.env): boolean {
+  return Boolean(
+    source.GOOGLE_APPLICATION_CREDENTIALS?.trim() || source.K_SERVICE?.trim(),
+  );
+}
+
+/**
  * Production Firebase ID token verifier using Firebase Admin SDK.
  * Enables revocation checking (`checkRevoked = true`) when credentials permit.
  */
@@ -62,7 +72,7 @@ export function createFirebaseTokenVerifier(env: AppEnv): TokenVerifier {
       }
 
       try {
-        const decoded = await auth.verifyIdToken(idToken);
+        const decoded = await auth.verifyIdToken(idToken, shouldCheckTokenRevocation());
         if (!decoded.uid || !decoded.email) {
           throw new AppError(
             401,

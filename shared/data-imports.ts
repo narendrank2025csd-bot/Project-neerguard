@@ -17,6 +17,11 @@ import {
   type InfrastructureOperationalStatus,
   type ReservoirDataQuality,
 } from './infrastructure-intelligence.ts';
+import {
+  WATER_MEASUREMENT_TYPES,
+  validateMeasurementCompatibility,
+  type WaterMeasurementType,
+} from './water-resources.ts';
 
 /**
  * Stage 14 Verified Water Data Integration & Operational Readiness.
@@ -47,6 +52,7 @@ export const DATA_IMPORT_DATASET_CATEGORIES = [
   'INFRASTRUCTURE_INSPECTIONS',
   'MAINTENANCE_RECORDS',
   'RESERVOIR_OBSERVATIONS',
+  'WATER_RESOURCE_OBSERVATIONS',
 ] as const;
 
 export type DataImportDatasetCategory = (typeof DATA_IMPORT_DATASET_CATEGORIES)[number];
@@ -290,6 +296,22 @@ export const DATASET_COLUMN_SPECS: Readonly<Record<DataImportDatasetCategory, Da
           inflowMld: '140.0',
           outflowMld: '115.0',
           dataQuality: 'PROVISIONAL',
+        },
+      ],
+    },
+    WATER_RESOURCE_OBSERVATIONS: {
+      required: ['assetRef', 'measurementType', 'value', 'unit', 'observedAt'],
+      optional: ['sourceProvider', 'sourceReference', 'collectionMethod'],
+      sampleRows: [
+        {
+          assetRef: 'TN-CHE-RES-01',
+          measurementType: 'WATER_LEVEL',
+          value: '21.8',
+          unit: 'm',
+          observedAt: '2026-12-21T06:00:00Z',
+          sourceProvider: 'Tamil Nadu SW GW (NWDP)',
+          sourceReference: 'NWDP:sample-ref#1',
+          collectionMethod: 'CSV_BATCH_IMPORT',
         },
       ],
     },
@@ -975,6 +997,80 @@ export function validateImportRow(
               outflowMld: outflow.value,
               dataQuality,
               dataSource: ctx.sourceClassification,
+            }
+          : null,
+    };
+  }
+
+  if (ctx.datasetCategory === 'WATER_RESOURCE_OBSERVATIONS') {
+    const existing = assetRef ? ctx.existingAssets.get(assetRef) : undefined;
+    if (assetRef && !existing) {
+      errors.push({
+        field: 'assetRef',
+        code: 'ASSET_NOT_FOUND',
+        message: `Referenced water resource "${assetRef}" does not exist in the registry.`,
+      });
+    }
+    const rawMetric = readCaseInsensitive(rawData, 'measurementType').trim().toUpperCase();
+    const validMetric = WATER_MEASUREMENT_TYPES.includes(rawMetric as WaterMeasurementType);
+    if (rawMetric && !validMetric) {
+      errors.push({
+        field: 'measurementType',
+        code: 'INVALID_MEASUREMENT_TYPE',
+        message: `Unknown measurementType "${rawMetric}".`,
+      });
+    }
+    const valueParsed = parseOptionalNumber(readCaseInsensitive(rawData, 'value'));
+    const unit = readCaseInsensitive(rawData, 'unit').trim();
+    if (valueParsed.invalid) {
+      errors.push({
+        field: 'value',
+        code: 'INVALID_NUMBER',
+        message: 'Measurement value must be numeric.',
+      });
+    } else if (validMetric && valueParsed.value !== null && unit) {
+      const compat = validateMeasurementCompatibility(
+        rawMetric as WaterMeasurementType,
+        valueParsed.value,
+        unit,
+      );
+      if (!compat.ok) {
+        errors.push({
+          field: compat.code === 'INCOMPATIBLE_MEASUREMENT_UNIT' ? 'unit' : 'value',
+          code: compat.code,
+          message: compat.message,
+        });
+      }
+    }
+    const observedAtRaw = readCaseInsensitive(rawData, 'observedAt').trim();
+    if (observedAtRaw && !isValidTimestampString(observedAtRaw)) {
+      errors.push({
+        field: 'observedAt',
+        code: 'INVALID_TIMESTAMP',
+        message: 'observedAt must be a valid ISO date or timestamp.',
+      });
+    }
+
+    return {
+      validationStatus: errors.length > 0 ? 'INVALID' : 'VALID',
+      isDuplicate: false,
+      errors,
+      warnings,
+      targetAssetRef: assetRef || null,
+      normalizedData:
+        errors.length === 0
+          ? {
+              assetRef,
+              measurementType: rawMetric,
+              value: valueParsed.value,
+              unit,
+              observedAt: new Date(observedAtRaw).toISOString(),
+              sourceProvider: readCaseInsensitive(rawData, 'sourceProvider').trim() || null,
+              sourceReference: readCaseInsensitive(rawData, 'sourceReference').trim() || null,
+              collectionMethod:
+                readCaseInsensitive(rawData, 'collectionMethod').trim().toUpperCase() ||
+                'CSV_BATCH_IMPORT',
+              dataOrigin: ctx.sourceClassification,
             }
           : null,
     };

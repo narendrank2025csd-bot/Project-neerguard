@@ -19,6 +19,15 @@ import {
   type UpdateInfrastructureAssetInput,
   type UpdateInfrastructureStatusInput,
 } from '../../../shared/infrastructure-intelligence.ts';
+import {
+  METRIC_UNIT_RULES,
+  WATER_MEASUREMENT_TYPES,
+  type RecordWaterMeasurementInput,
+  type ToggleResourceActiveInput,
+  type WaterMeasurementType,
+  type WaterResourceObservationDto,
+} from '../../../shared/water-resources.ts';
+import { OBSERVATION_METHODS, type ObservationMethod } from '../../../shared/enums.ts';
 import { Badge } from '../../components/ui/Badge.tsx';
 import { Button } from '../../components/ui/Button.tsx';
 import { Dialog, DialogContent } from '../../components/ui/Dialog.tsx';
@@ -33,9 +42,11 @@ import {
   formatInfraDateTime,
   maintenanceBadgeTone,
   operationalBadgeTone,
+  publicationBadgeTone,
+  verificationBadgeTone,
 } from './constants.ts';
 
-type DrawerTab = 'overview' | 'status' | 'inspections' | 'maintenance' | 'links';
+type DrawerTab = 'overview' | 'measurements' | 'status' | 'inspections' | 'maintenance' | 'links';
 
 export interface InfrastructureAssetDrawerProps {
   asset: InfrastructureAssetDto | null;
@@ -68,6 +79,14 @@ export interface InfrastructureAssetDrawerProps {
     input: LinkIncidentAssetInput,
   ) => Promise<InfrastructureAssetDto>;
   onUnlinkIncident: (assetRef: string, linkId: string) => Promise<InfrastructureAssetDto>;
+  onSetActive?: (
+    assetRef: string,
+    input: ToggleResourceActiveInput,
+  ) => Promise<InfrastructureAssetDto>;
+  onRecordWaterObservation?: (
+    assetRef: string,
+    input: RecordWaterMeasurementInput,
+  ) => Promise<{ asset: InfrastructureAssetDto; observation: WaterResourceObservationDto }>;
 }
 
 export function InfrastructureAssetDrawer({
@@ -86,6 +105,8 @@ export function InfrastructureAssetDrawer({
   onRecordMaintenance,
   onLinkIncident,
   onUnlinkIncident,
+  onSetActive,
+  onRecordWaterObservation,
 }: InfrastructureAssetDrawerProps) {
   const it = t.infrastructureIntelligence;
   const [tab, setTab] = useState<DrawerTab>('overview');
@@ -125,6 +146,21 @@ export function InfrastructureAssetDrawer({
   const [incidentType, setIncidentType] = useState<IncidentLinkType>('COMPLAINT');
   const [incidentRef, setIncidentRef] = useState('');
   const [linkNote, setLinkNote] = useState('');
+
+  // Phase 5 active toggle & measurement form
+  const [activeReason, setActiveReason] = useState('');
+  const [measurementType, setMeasurementType] = useState<WaterMeasurementType>('WATER_LEVEL');
+  const [measurementValue, setMeasurementValue] = useState('');
+  const [measurementUnit, setMeasurementUnit] = useState<string>(
+    METRIC_UNIT_RULES.WATER_LEVEL.defaultUnit,
+  );
+  const [observedAt, setObservedAt] = useState(() => new Date().toISOString().slice(0, 16));
+  const [obsOrigin, setObsOrigin] = useState<InfrastructureDataSource>('MANUAL_ENTRY');
+  const [obsMethod, setObsMethod] = useState<ObservationMethod>('MANUAL_ENTRY');
+  const [obsProvider, setObsProvider] = useState('');
+  const [obsSourceRef, setObsSourceRef] = useState('');
+  const [supersedesId, setSupersedesId] = useState('');
+  const [correctionReason, setCorrectionReason] = useState('');
 
   useEffect(() => {
     if (!asset) return;
@@ -249,8 +285,56 @@ export function InfrastructureAssetDrawer({
     setLinkNote('');
   };
 
+  const handleToggleActive = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!onSetActive) return;
+    const nextActive = !(asset.isActive ?? true);
+    await runAction(
+      () =>
+        onSetActive(asset.assetRef, {
+          isActive: nextActive,
+          reason: activeReason.trim(),
+          expectedVersion: asset.rowVersion,
+        }),
+      nextActive ? 'Resource activated.' : 'Resource deactivated.',
+    );
+    setActiveReason('');
+  };
+
+  const handleRecordMeasurement = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!onRecordWaterObservation) return;
+    const numVal = Number(measurementValue);
+    if (!Number.isFinite(numVal)) {
+      setFeedback({ kind: 'err', text: 'Enter a valid numeric measurement value.' });
+      return;
+    }
+    await runAction(async () => {
+      const result = await onRecordWaterObservation(asset.assetRef, {
+        measurementType,
+        value: numVal,
+        unit: measurementUnit,
+        observedAt: new Date(observedAt).toISOString(),
+        dataOrigin: obsOrigin,
+        collectionMethod: obsMethod,
+        sourceProvider: obsProvider.trim() || null,
+        sourceReference: obsSourceRef.trim() || null,
+        supersedesObservationId: supersedesId || null,
+        correctionReason: supersedesId ? correctionReason.trim() || null : null,
+      });
+      return result.asset;
+    }, 'Measurement submitted to verification queue (Stage A).');
+    setMeasurementValue('');
+    setSupersedesId('');
+    setCorrectionReason('');
+  };
+
+  const allowedUnits = METRIC_UNIT_RULES[measurementType].allowedUnits;
+  const waterObsCount = (asset.waterObservations ?? []).length;
+
   const tabs: Array<{ id: DrawerTab; label: string }> = [
     { id: 'overview', label: 'Overview' },
+    { id: 'measurements', label: `${it.waterWorkflow.measurementsTab} (${waterObsCount})` },
     { id: 'status', label: `Status (${asset.statusHistory.length})` },
     { id: 'inspections', label: `Inspections (${asset.inspections.length})` },
     { id: 'maintenance', label: `Maintenance (${asset.maintenanceRecords.length})` },
@@ -282,6 +366,15 @@ export function InfrastructureAssetDrawer({
             <Badge tone={asset.coordinateStatus === 'MAPPED' ? 'info' : 'warning'}>
               {asset.coordinateStatus}
             </Badge>
+            <Badge tone={verificationBadgeTone(asset.verificationStatus ?? 'UNVERIFIED')}>
+              {it.verificationStatuses[asset.verificationStatus ?? 'UNVERIFIED']}
+            </Badge>
+            <Badge tone={publicationBadgeTone(asset.publicationStatus ?? 'DRAFT')}>
+              {it.publicationStatuses[asset.publicationStatus ?? 'DRAFT']}
+            </Badge>
+            {(asset.isActive ?? true) === false ? (
+              <Badge tone="danger">{it.waterWorkflow.inactiveBadge}</Badge>
+            ) : null}
           </div>
 
           <div className="flex overflow-x-auto border-b border-border-subtle">
@@ -395,6 +488,183 @@ export function InfrastructureAssetDrawer({
                   </Button>
                 </form>
               ) : null}
+
+              {asset.completeness ? (
+                <div className="rounded-sm border border-border-subtle bg-surface-subtle p-3">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-civic-navy">
+                      {it.waterWorkflow.completenessLabel}: {asset.completeness.scorePct}%
+                    </span>
+                    <Badge tone={asset.completeness.isComplete ? 'success' : 'warning'}>
+                      {asset.completeness.isComplete ? 'Complete' : it.waterWorkflow.incompleteBadge}
+                    </Badge>
+                  </div>
+                  {asset.completeness.missingFields.length > 0 ? (
+                    <p className="mt-1 text-[11px] text-ink-muted">
+                      Missing: {asset.completeness.missingFields.join(', ')}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {canWrite && onSetActive ? (
+                <form
+                  onSubmit={(e) => void handleToggleActive(e)}
+                  className="flex flex-col gap-2 rounded-sm border border-border-subtle p-3 sm:flex-row sm:items-end"
+                >
+                  <div className="flex-1">
+                    <Input
+                      label={`${(asset.isActive ?? true) ? it.actions.deactivate : it.actions.activate} Resource (Reason)`}
+                      value={activeReason}
+                      onChange={(e) => setActiveReason(e.target.value)}
+                      placeholder={it.waterWorkflow.reasonPlaceholder}
+                      required
+                    />
+                  </div>
+                  <Button type="submit" variant="outline" size="sm" loading={busy}>
+                    {(asset.isActive ?? true) ? it.actions.deactivate : it.actions.activate}
+                  </Button>
+                </form>
+              ) : null}
+            </div>
+          ) : null}
+
+          {tab === 'measurements' ? (
+            <div className="space-y-4 text-xs">
+              {canInspect && onRecordWaterObservation ? (
+                <form
+                  onSubmit={(e) => void handleRecordMeasurement(e)}
+                  className="space-y-3 rounded-sm border border-border-subtle bg-surface-subtle p-3"
+                >
+                  <h4 className="font-semibold text-civic-navy">
+                    Submit Measurement (Stage A — Append-Only)
+                  </h4>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <Select
+                      label="Measurement Type"
+                      value={measurementType}
+                      onValueChange={(v) => {
+                        const next = v as WaterMeasurementType;
+                        setMeasurementType(next);
+                        setMeasurementUnit(METRIC_UNIT_RULES[next].defaultUnit);
+                      }}
+                      options={WATER_MEASUREMENT_TYPES.map((m) => ({
+                        value: m,
+                        label: locale === 'ta' ? METRIC_UNIT_RULES[m].labelTa : METRIC_UNIT_RULES[m].labelEn,
+                      }))}
+                    />
+                    <Input
+                      type="number"
+                      step="0.001"
+                      label="Value"
+                      value={measurementValue}
+                      onChange={(e) => setMeasurementValue(e.target.value)}
+                      required
+                    />
+                    <Select
+                      label="Unit (Compatible Only)"
+                      value={measurementUnit}
+                      onValueChange={setMeasurementUnit}
+                      options={allowedUnits.map((u) => ({ value: u, label: u }))}
+                    />
+                    <Input
+                      type="datetime-local"
+                      label="Observation Date & Time"
+                      value={observedAt}
+                      onChange={(e) => setObservedAt(e.target.value)}
+                      required
+                    />
+                    <Select
+                      label="Data Origin"
+                      value={obsOrigin}
+                      onValueChange={(v) => setObsOrigin(v as InfrastructureDataSource)}
+                      options={INFRASTRUCTURE_DATA_SOURCES.map((s) => ({
+                        value: s,
+                        label: it.dataSources[s],
+                      }))}
+                    />
+                    <Select
+                      label="Collection Method"
+                      value={obsMethod}
+                      onValueChange={(v) => setObsMethod(v as ObservationMethod)}
+                      options={OBSERVATION_METHODS.map((m) => ({ value: m, label: m }))}
+                    />
+                    <Input
+                      label="Source Provider (optional)"
+                      value={obsProvider}
+                      onChange={(e) => setObsProvider(e.target.value)}
+                      placeholder="e.g., TN WRD"
+                    />
+                    <Input
+                      label="Source Reference (optional)"
+                      value={obsSourceRef}
+                      onChange={(e) => setObsSourceRef(e.target.value)}
+                      placeholder="e.g., Gauge log #42"
+                    />
+                    <Select
+                      label="Correction Of (optional)"
+                      value={supersedesId}
+                      onValueChange={setSupersedesId}
+                      options={[
+                        { value: '', label: 'New Observation' },
+                        ...(asset.waterObservations ?? []).map((o) => ({
+                          value: o.id,
+                          label: `${o.measurementType}: ${o.value} ${o.unit} (${o.observedAt.slice(0, 10)})`,
+                        })),
+                      ]}
+                    />
+                  </div>
+                  {supersedesId ? (
+                    <Input
+                      label="Correction Reason (required)"
+                      value={correctionReason}
+                      onChange={(e) => setCorrectionReason(e.target.value)}
+                      placeholder="Explain why the earlier observation is being superseded..."
+                      required
+                    />
+                  ) : null}
+                  <Button type="submit" variant="primary" size="sm" loading={busy}>
+                    {it.actions.recordMeasurement}
+                  </Button>
+                </form>
+              ) : null}
+
+              {(asset.waterObservations ?? []).length === 0 ? (
+                <p className="text-ink-muted">No append-only water measurements recorded yet.</p>
+              ) : (
+                <ol className="divide-y divide-border-subtle border-y border-border-subtle">
+                  {(asset.waterObservations ?? []).map((o) => (
+                    <li key={o.id} className="space-y-1 py-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-civic-navy tabular-nums">
+                          {o.measurementType}: {o.value} {o.unit}
+                        </span>
+                        <div className="flex flex-wrap items-center gap-1">
+                          <Badge tone={dataSourceBadgeTone(o.dataOrigin)}>
+                            {it.dataSources[o.dataOrigin]}
+                          </Badge>
+                          <Badge tone={verificationBadgeTone(o.verificationStatus)}>
+                            {it.verificationStatuses[o.verificationStatus]}
+                          </Badge>
+                          <Badge tone={publicationBadgeTone(o.publicationStatus)}>
+                            {it.publicationStatuses[o.publicationStatus]}
+                          </Badge>
+                        </div>
+                      </div>
+                      <div className="text-[11px] text-ink-muted tabular-nums">
+                        Observed: {formatInfraDateTime(o.observedAt, locale)} · Method: {o.collectionMethod}
+                        {o.sourceProvider ? ` · ${o.sourceProvider}` : ''}
+                        {o.sourceReference ? ` (${o.sourceReference})` : ''}
+                      </div>
+                      {o.supersedesObservationId ? (
+                        <div className="text-[11px] text-ink-secondary">
+                          Correction: {o.correctionReason ?? 'Supersedes prior observation'}
+                        </div>
+                      ) : null}
+                    </li>
+                  ))}
+                </ol>
+              )}
             </div>
           ) : null}
 

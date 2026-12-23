@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  boolean,
   check,
   doublePrecision,
   index,
@@ -12,6 +13,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import {
   INCIDENT_LINK_TYPES,
@@ -27,6 +29,11 @@ import {
   OBSERVATION_METHODS,
   VERIFICATION_STATUSES,
 } from '../../../shared/enums.ts';
+import {
+  WATER_MEASUREMENT_TYPES,
+  WATER_PUBLICATION_STATUSES,
+  WATER_WORKFLOW_ACTIONS,
+} from '../../../shared/water-resources.ts';
 import { userRoleEnum } from './enums.ts';
 import { infrastructureAssets } from './infrastructure.ts';
 import { districts } from './jurisdiction.ts';
@@ -53,6 +60,12 @@ export const reservoirDataQualityEnum = pgEnum('reservoir_data_quality', RESERVO
 export const infraIncidentLinkTypeEnum = pgEnum('infra_incident_link_type', INCIDENT_LINK_TYPES);
 export const verificationStatusEnum = pgEnum('verification_status', VERIFICATION_STATUSES);
 export const observationMethodEnum = pgEnum('observation_method', OBSERVATION_METHODS);
+export const waterPublicationStatusEnum = pgEnum(
+  'water_publication_status',
+  WATER_PUBLICATION_STATUSES,
+);
+export const waterMeasurementTypeEnum = pgEnum('water_measurement_type', WATER_MEASUREMENT_TYPES);
+export const waterWorkflowActionEnum = pgEnum('water_workflow_action', WATER_WORKFLOW_ACTIONS);
 
 export const infrastructureRegistryAssets = pgTable(
   'infrastructure_registry_assets',
@@ -86,6 +99,24 @@ export const infrastructureRegistryAssets = pgTable(
     capacityUnit: text('capacity_unit'),
     lastInspectionAt: timestamp('last_inspection_at', { withTimezone: true }),
     dataSource: infraDataSourceEnum('data_source').notNull().default('VERIFIED_IMPORT'),
+    isActive: boolean('is_active').notNull().default(true),
+    sourceProvider: text('source_provider'),
+    sourceReference: text('source_reference'),
+    registeredByUserId: text('registered_by_user_id'),
+    verificationStatus: verificationStatusEnum('verification_status')
+      .notNull()
+      .default('UNVERIFIED'),
+    verifiedByUserId: text('verified_by_user_id'),
+    verifiedAt: timestamp('verified_at', { withTimezone: true }),
+    verificationNote: text('verification_note'),
+    publicationStatus: waterPublicationStatusEnum('publication_status')
+      .notNull()
+      .default('DRAFT'),
+    publishedByUserId: text('published_by_user_id'),
+    publishedAt: timestamp('published_at', { withTimezone: true }),
+    unpublishedByUserId: text('unpublished_by_user_id'),
+    unpublishedAt: timestamp('unpublished_at', { withTimezone: true }),
+    publicationNote: text('publication_note'),
     technicalSpecs: jsonb('technical_specs')
       .$type<InfrastructureTechnicalSpecs>()
       .notNull()
@@ -98,6 +129,12 @@ export const infrastructureRegistryAssets = pgTable(
     index('idx_infra_registry_district_category').on(table.districtCode, table.category),
     index('idx_infra_registry_condition').on(table.conditionStatus, table.operationalStatus),
     index('idx_infra_registry_data_source').on(table.dataSource),
+    index('idx_infra_registry_active_pub').on(
+      table.isActive,
+      table.verificationStatus,
+      table.publicationStatus,
+      table.districtCode,
+    ),
     check('chk_infra_registry_row_version', sql`${table.rowVersion} >= 1`),
     check('chk_infra_registry_coords_pair', sql`(${table.lat} IS NULL) = (${table.lng} IS NULL)`),
     check(
@@ -111,6 +148,26 @@ export const infrastructureRegistryAssets = pgTable(
     check(
       'chk_infra_registry_capacity',
       sql`${table.capacityValue} IS NULL OR ${table.capacityValue} > 0`,
+    ),
+    check(
+      'chk_infra_registry_no_verified_synthetic',
+      sql`NOT (${table.dataSource} = 'SYNTHETIC_DEMO' AND ${table.verificationStatus} = 'VERIFIED')`,
+    ),
+    check(
+      'chk_infra_registry_no_published_synthetic',
+      sql`NOT (${table.dataSource} = 'SYNTHETIC_DEMO' AND ${table.publicationStatus} = 'PUBLISHED')`,
+    ),
+    check(
+      'chk_infra_registry_published_requires_verified',
+      sql`NOT (${table.publicationStatus} = 'PUBLISHED' AND ${table.verificationStatus} <> 'VERIFIED')`,
+    ),
+    check(
+      'chk_infra_registry_sod_verify',
+      sql`${table.verifiedByUserId} IS NULL OR ${table.registeredByUserId} IS NULL OR ${table.verifiedByUserId} <> ${table.registeredByUserId}`,
+    ),
+    check(
+      'chk_infra_registry_sod_publish',
+      sql`${table.publishedByUserId} IS NULL OR ${table.registeredByUserId} IS NULL OR ${table.publishedByUserId} <> ${table.registeredByUserId}`,
     ),
   ],
 );
@@ -239,5 +296,114 @@ export const infrastructureIncidentLinks = pgTable(
     uniqueIndex('uq_infra_incident_link').on(table.assetId, table.incidentType, table.incidentRef),
     index('idx_infra_incident_links_asset').on(table.assetId, table.incidentType),
     index('idx_infra_incident_links_ref').on(table.incidentType, table.incidentRef),
+  ],
+);
+
+export const waterResourceObservations = pgTable(
+  'water_resource_observations',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    assetId: uuid('asset_id')
+      .notNull()
+      .references(() => infrastructureRegistryAssets.id, { onDelete: 'restrict' }),
+    measurementType: waterMeasurementTypeEnum('measurement_type').notNull(),
+    value: numeric('value', { precision: 16, scale: 4 }).notNull(),
+    unit: text('unit').notNull(),
+    observedAt: timestamp('observed_at', { withTimezone: true }).notNull(),
+    dataOrigin: infraDataSourceEnum('data_origin').notNull().default('MANUAL_ENTRY'),
+    sourceProvider: text('source_provider'),
+    sourceReference: text('source_reference'),
+    collectionMethod: observationMethodEnum('collection_method').notNull().default('MANUAL_ENTRY'),
+    recordedByUserId: text('recorded_by_user_id').notNull(),
+    recordedByRole: userRoleEnum('recorded_by_role').notNull(),
+    importBatchRef: text('import_batch_ref'),
+    verificationStatus: verificationStatusEnum('verification_status')
+      .notNull()
+      .default('PENDING_VERIFICATION'),
+    verifiedByUserId: text('verified_by_user_id'),
+    verifiedByRole: userRoleEnum('verified_by_role'),
+    verifiedAt: timestamp('verified_at', { withTimezone: true }),
+    verificationNote: text('verification_note'),
+    publicationStatus: waterPublicationStatusEnum('publication_status')
+      .notNull()
+      .default('DRAFT'),
+    publishedByUserId: text('published_by_user_id'),
+    publishedByRole: userRoleEnum('published_by_role'),
+    publishedAt: timestamp('published_at', { withTimezone: true }),
+    unpublishedByUserId: text('unpublished_by_user_id'),
+    unpublishedAt: timestamp('unpublished_at', { withTimezone: true }),
+    publicationNote: text('publication_note'),
+    supersedesObservationId: uuid('supersedes_observation_id').references(
+      (): AnyPgColumn => waterResourceObservations.id,
+      { onDelete: 'restrict' },
+    ),
+    correctionReason: text('correction_reason'),
+    recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('idx_wro_asset_observed').on(table.assetId, table.observedAt),
+    index('idx_wro_workflow_queue').on(
+      table.verificationStatus,
+      table.publicationStatus,
+      table.recordedAt,
+    ),
+    index('idx_wro_duplicate_guard').on(
+      table.assetId,
+      table.measurementType,
+      table.observedAt,
+      table.value,
+      table.unit,
+    ),
+    check(
+      'chk_wro_no_verified_synthetic',
+      sql`NOT (${table.dataOrigin} = 'SYNTHETIC_DEMO' AND ${table.verificationStatus} = 'VERIFIED')`,
+    ),
+    check(
+      'chk_wro_no_published_synthetic',
+      sql`NOT (${table.dataOrigin} = 'SYNTHETIC_DEMO' AND ${table.publicationStatus} = 'PUBLISHED')`,
+    ),
+    check(
+      'chk_wro_published_requires_verified',
+      sql`NOT (${table.publicationStatus} = 'PUBLISHED' AND ${table.verificationStatus} <> 'VERIFIED')`,
+    ),
+    check(
+      'chk_wro_sod_verify',
+      sql`${table.verifiedByUserId} IS NULL OR ${table.verifiedByUserId} <> ${table.recordedByUserId}`,
+    ),
+    check(
+      'chk_wro_sod_publish',
+      sql`${table.publishedByUserId} IS NULL OR ${table.publishedByUserId} <> ${table.recordedByUserId}`,
+    ),
+    check(
+      'chk_wro_correction_reason',
+      sql`${table.supersedesObservationId} IS NULL OR ${table.correctionReason} IS NOT NULL`,
+    ),
+  ],
+);
+
+export const waterResourcePublicationHistory = pgTable(
+  'water_resource_publication_history',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    entityType: text('entity_type').notNull(),
+    entityId: text('entity_id').notNull(),
+    assetId: uuid('asset_id')
+      .notNull()
+      .references(() => infrastructureRegistryAssets.id, { onDelete: 'restrict' }),
+    assetRef: text('asset_ref').notNull(),
+    action: waterWorkflowActionEnum('action').notNull(),
+    previousVerificationStatus: verificationStatusEnum('previous_verification_status'),
+    newVerificationStatus: verificationStatusEnum('new_verification_status'),
+    previousPublicationStatus: waterPublicationStatusEnum('previous_publication_status'),
+    newPublicationStatus: waterPublicationStatusEnum('new_publication_status'),
+    note: text('note'),
+    actorUserId: text('actor_user_id').notNull(),
+    actorRole: text('actor_role').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('idx_wrph_asset_created').on(table.assetId, table.createdAt),
+    index('idx_wrph_entity').on(table.entityType, table.entityId, table.createdAt),
   ],
 );

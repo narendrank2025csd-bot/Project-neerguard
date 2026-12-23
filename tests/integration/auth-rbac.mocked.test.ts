@@ -509,4 +509,59 @@ describe('Mocked Auth, Approval, RBAC & Jurisdiction Pipeline', () => {
     expect(blockedAfterSuspend.status).toBe(403);
     expect(blockedAfterSuspend.body.error.code).toBe('ACCOUNT_SUSPENDED');
   });
+
+  it('rejects malformed user UUID params with 400 and enforces strict RBAC on admin settings/departments', async () => {
+    const { app } = createTestHarness();
+
+    await request(app)
+      .post('/api/v1/auth/session')
+      .set('Authorization', 'Bearer tok-sysadmin')
+      .send({});
+
+    const badGet = await request(app)
+      .get('/api/v1/admin/users/not-a-uuid')
+      .set('Authorization', 'Bearer tok-sysadmin');
+    expect(badGet.status).toBe(400);
+    expect(badGet.body.error.code).toBe('VALIDATION_ERROR');
+
+    const badApprove = await request(app)
+      .post('/api/v1/admin/users/not-a-uuid/approve')
+      .set('Authorization', 'Bearer tok-sysadmin')
+      .send({ role: 'ENGINEER' });
+    expect(badApprove.status).toBe(400);
+    expect(badApprove.body.error.code).toBe('VALIDATION_ERROR');
+
+    const badSuspend = await request(app)
+      .post('/api/v1/admin/users/not-a-uuid/suspend')
+      .set('Authorization', 'Bearer tok-sysadmin')
+      .send({ reason: 'Invalid ID test' });
+    expect(badSuspend.status).toBe(400);
+    expect(badSuspend.body.error.code).toBe('VALIDATION_ERROR');
+
+    // Admin system data-mode route allows SYSTEM_ADMIN, denies GOV_ADMIN and unauthenticated
+    expect((await request(app).get('/api/v1/admin/system/data-mode')).status).toBe(401);
+    expect(
+      (
+        await request(app)
+          .get('/api/v1/admin/system/data-mode')
+          .set('Authorization', 'Bearer tok-gov-chennai')
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await request(app)
+          .get('/api/v1/admin/system/data-mode')
+          .set('Authorization', 'Bearer tok-sysadmin')
+      ).status,
+    ).toBe(200);
+
+    // GOV_ADMIN cannot read admin departments management endpoint
+    expect(
+      (
+        await request(app)
+          .get('/api/v1/admin/departments')
+          .set('Authorization', 'Bearer tok-gov-chennai')
+      ).status,
+    ).toBe(403);
+  });
 });

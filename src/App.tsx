@@ -4,12 +4,12 @@ import {
   CheckCircle2,
   Circle,
   Clock,
-  Droplets,
   LogOut,
   ShieldCheck,
 } from 'lucide-react';
 import type { ApiSuccessResponse, ArchitectureStatusDto } from '../shared/api.ts';
 import type { SupportedLocale } from '../shared/enums.ts';
+import { NeerguardLogo } from './components/brand/NeerguardLogo.tsx';
 import { LanguageSwitcher } from './components/layout/LanguageSwitcher.tsx';
 import { PageHeader } from './components/layout/PageHeader.tsx';
 import {
@@ -139,9 +139,7 @@ function NeerguardWorkspace() {
       <header className="border-b border-civic-slate bg-civic-navy text-ink-inverse">
         <div className="mx-auto flex max-w-[var(--ng-content-max-width)] flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-water-teal text-ink-inverse">
-              <Droplets className="h-5 w-5" aria-hidden="true" />
-            </div>
+            <NeerguardLogo size="md" variant="mark" />
             <div className="min-w-0">
               <span className="block truncate text-base font-semibold tracking-wide whitespace-nowrap">
                 {t.brand.name}

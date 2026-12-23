@@ -65,7 +65,7 @@ describe('Stage 15E: Government data provider architecture & 14-layer GIS catalo
     expect(res.status).toBe(200);
     expect(res.body.data.governmentDatabaseConnected).toBe(false);
     expect(res.body.data.totalProviders).toBe(7);
-    expect(res.body.data.activeOpenDataProviders).toBe(1);
+    expect(res.body.data.activeOpenDataProviders).toBe(2);
     expect(res.body.data.providers).toHaveLength(7);
   });
 

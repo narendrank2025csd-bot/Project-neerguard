@@ -1686,9 +1686,12 @@
     "readOnlyNotice": "உங்கள் பணிப் பாத்திரத்திற்கு படிக்க-மட்டும் அனுமதி உள்ளது. சொத்துப் பதிவு, திருத்தம் மற்றும் நிலை மாற்றத்திற்கு பொறியாளர் அனுமதி தேவை.",
     "tabs": {
       "registry": "சொத்துப் பதிவேடு",
+      "districts": "38 மாவட்டங்கள்",
       "map": "புவியியல் வரைபடம்",
       "reservoirs": "நீர்த்தேக்கங்கள்",
       "facilities": "சுத்திகரிப்பு & உந்துதல்",
+      "verification": "சரிபார்ப்பு வரிசை",
+      "publication": "வெளியீடு",
       "health": "நிலை சுருக்கம்"
     },
     "actions": {
@@ -1703,6 +1706,13 @@
       "recordInspection": "ஆய்வைப் பதிவு செய்",
       "recordMaintenance": "பராமரிப்பைப் பதிவு செய்",
       "recordObservation": "மதிப்பைப் பதிவு செய்",
+      "recordMeasurement": "அளவீட்டைப் பதிவு செய்",
+      "verifyApprove": "ஒப்புதல்",
+      "verifyReject": "நிராகரி",
+      "publish": "வெளியிடு",
+      "unpublish": "வெளியீட்டை நீக்கு",
+      "activate": "செயல்படுத்து",
+      "deactivate": "நிறுத்து",
       "linkIncident": "நிகழ்வை இணை",
       "unlink": "இணைப்பை நீக்கு"
     },
@@ -1730,7 +1740,11 @@
       "PIPELINE": "விநியோகக் குழாய்",
       "SUPPLY_CONNECTION": "விநியோக இணைப்பு",
       "MONITORING_STATION": "கண்காணிப்பு நிலையம்",
-      "DISTRIBUTION_FACILITY": "விநியோக வசதி"
+      "DISTRIBUTION_FACILITY": "விநியோக வசதி",
+      "LAKE": "ஏரி",
+      "TANK_POND": "ஏரி / குளம்",
+      "RIVER_STATION": "ஆற்று கண்காணிப்பு நிலையம்",
+      "GROUNDWATER_STATION": "நிலத்தடி நீர் நிலையம்"
     },
     "conditions": {
       "GOOD": "நல்ல நிலை",
@@ -1767,6 +1781,28 @@
       "PENDING_VERIFICATION": "சரிபார்ப்பு நிலுவை",
       "VERIFIED": "சரிபார்க்கப்பட்டது",
       "REJECTED": "நிராகரிக்கப்பட்டது"
+    },
+    "publicationStatuses": {
+      "DRAFT": "வரைவு",
+      "PUBLISHED": "வெளியிடப்பட்டது",
+      "UNPUBLISHED": "வெளியீடு நீக்கப்பட்டது"
+    },
+    "waterWorkflow": {
+      "districtsTitle": "தமிழ்நாடு 38 மாவட்டங்கள் — நீர் வளப் பதிவுகள்",
+      "districtsSearch": "மாவட்டப் பெயர் அல்லது குறியீட்டைத் தேடு...",
+      "verificationTitle": "சரிபார்ப்பு வரிசை (நிலை B)",
+      "verificationEmpty": "சரிபார்ப்பிற்கான நிலுவை பதிவுகள் எதுவும் இல்லை.",
+      "selfVerifyNotice": "நீங்கள் பதிவு செய்த தகவலை நீங்களே சரிபார்க்கவோ வெளியிடவோ முடியாது (கடமைப் பிரிப்பு).",
+      "duplicateWarning": "அதே தேதியில் நகல் இருக்கலாம்",
+      "publicationTitle": "வெளியீட்டு மேலாண்மை (நிலை C)",
+      "publicationEmpty": "வெளியிடுவதற்குத் தயாரான சரிபார்க்கப்பட்ட பதிவுகள் எதுவும் இல்லை.",
+      "historyTitle": "மாற்ற முடியாத வெளியீட்டு & பணிப் பதிவேடு",
+      "reasonPlaceholder": "காரணத்தை உள்ளிடவும் (நிராகரிப்பு / நீக்கம் / நிறுத்தத்திற்கு அவசியம்)...",
+      "measurementsTab": "அளவீடுகள்",
+      "completenessLabel": "முழுமை",
+      "incompleteBadge": "முழுமையற்றது",
+      "inactiveBadge": "செயலற்றது",
+      "publicEligibleNote": "செயலில் உள்ள, சுயாதீனமாக சரிபார்க்கப்பட்ட, மாதிரியல்லாத, வெளியிடப்பட்ட பதிவுகள் மட்டுமே பொதுமக்களுக்குக் காண்பிக்கப்படும்."
     },
     "quality": {
       "MEASURED": "அளவிடப்பட்டது",
@@ -1865,7 +1901,8 @@
       "DISTRIBUTION_FACILITIES": "விநியோக மையங்கள்",
       "INFRASTRUCTURE_INSPECTIONS": "உள்கட்டமைப்பு ஆய்வுகள்",
       "MAINTENANCE_RECORDS": "பராமரிப்புப் பதிவுகள்",
-      "RESERVOIR_OBSERVATIONS": "நீர்த்தேக்கப் பதிவுகள்"
+      "RESERVOIR_OBSERVATIONS": "நீர்த்தேக்கப் பதிவுகள்",
+      "WATER_RESOURCE_OBSERVATIONS": "நீர் ஆதார அளவீடுகள்"
     },
     "metrics": {
       "verifiedAssets": "சரிபார்க்கப்பட்ட சொத்துகள்",
@@ -1911,6 +1948,28 @@
       "emptyAudit": "தணிக்கைப் பதிவுகள் எதுவும் இல்லை."
     },
     "emptyBatches": "CSV தரவு இறக்குமதித் தொகுப்புகள் எதுவும் இன்னும் பதிவேற்றப்படவில்லை.",
-    "errorTitle": "தரவு இறக்குமதிகளை ஏற்ற முடியவில்லை"
+    "errorTitle": "தரவு இறக்குமதிகளை ஏற்ற முடியவில்லை",
+    "tabs": {
+      "batches": "இறக்குமதித் தொகுப்புகள்",
+      "sources": "அதிகாரப்பூர்வ மூலங்கள் & நேரடி API"
+    },
+    "govSources": {
+      "title": "அதிகாரப்பூர்வ அரசு நீர் தரவு மூலங்கள்",
+      "subtitle": "நேரடியாகச் சரிபார்க்கப்பட்ட அரசு நிறுவன இணைப்புகள் மற்றும் தேசிய நீர் தரவுத் தளம் (NWDP CKAN) பட்டியல். பெறப்படும் அனைத்துப் பதிவுகளும் சுயாதீன சரிபார்ப்பிற்காக IMPORTED_UNVERIFIED நிலையில் மட்டுமே சேர்க்கப்படும்.",
+      "catalogTitle": "சரிபார்க்கப்பட்ட தமிழ்நாடு தரவுத் தொகுப்புகள் (NWDP CKAN)",
+      "discoverTitle": "நேரடி NWDP தரவுத் தொகுப்பு தேடல்",
+      "discoverPlaceholder": "தேடுக எ.கா. Tamil Nadu groundwater, river, quality...",
+      "discoverButton": "நேரடித் தளத்தில் தேடுக",
+      "previewButton": "நேரடி முன்னோட்டம்",
+      "stageButton": "மதிப்பாய்வுக்குச் சேர்",
+      "previewTitle": "நேரடிப் பதிவு முன்னோட்டம் & மாவட்டப் பொருத்தம்",
+      "totalRecords": "மொத்த பதிவுகள்",
+      "fetchedLabel": "பெறப்பட்டவை",
+      "validLabel": "சரியானவை",
+      "invalidLabel": "தவறானவை",
+      "unmappedLabel": "பொருந்தாத மாவட்டம்",
+      "dbNotice": "தொகுப்புகளைச் சேர்க்க PostgreSQL தரவுத்தளம் இணைக்கப்பட்டிருக்க வேண்டும். NWDP CKAN நேரடி முன்னோட்டம் மட்டும் கிடைக்கும்.",
+      "stagedOk": "{count} பதிவுகள் {ref} தொகுப்பாக (IMPORTED_UNVERIFIED) சேர்க்கப்பட்டன."
+    }
   }
 }

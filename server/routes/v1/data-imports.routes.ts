@@ -17,7 +17,14 @@ import { createAuthorizeHelpers } from '../../middleware/authorize.ts';
 import { AppError } from '../../middleware/error-handler.ts';
 import { createRequireApprovedUserMiddleware } from '../../middleware/require-approved-user.ts';
 import type { AuthenticationService } from '../../services/authentication.service.ts';
+import {
+  GOVERNMENT_DATA_PROVIDERS,
+  nwdpDiscoverQuerySchema,
+  nwdpPreviewQuerySchema,
+  nwdpStageRequestSchema,
+} from '../../../shared/government-data-providers.ts';
 import type { DataImportsService } from '../../services/data-imports.service.ts';
+import { NwdpCkanService } from '../../services/nwdp-ckan.service.ts';
 import type { SecurityAuditRecorder } from '../../services/permissions.service.ts';
 
 /**
@@ -33,8 +40,10 @@ export function createDataImportsRouter(deps: {
   authService: AuthenticationService;
   dataImportsService: DataImportsService;
   auditRecorder: SecurityAuditRecorder;
+  nwdpService?: NwdpCkanService;
 }): Router {
   const router = Router();
+  const nwdpService = deps.nwdpService ?? new NwdpCkanService();
   const authenticate = createAuthenticateMiddleware(deps.tokenVerifier, deps.auditRecorder);
   const requireApprovedUser = createRequireApprovedUserMiddleware(
     deps.authService,
@@ -202,11 +211,15 @@ export function createDataImportsRouter(deps: {
     requirePermission(PERMISSIONS.WATER_BALANCE_WRITE),
     async (req, res, next) => {
       try {
-        const parsed = uploadDataImportSchema.parse(req.body);
+        const parsed = uploadDataImportSchema.safeParse(req.body);
+        if (!parsed.success) {
+          next(new AppError(400, 'VALIDATION_ERROR', 'Invalid data import payload.', parsed.error.issues));
+          return;
+        }
         const data = await deps.dataImportsService.uploadAndValidate(
           getScope(req),
           getActor(req),
-          parsed,
+          parsed.data,
         );
         await auditAction(req, 'DATA_IMPORT_UPLOADED', data.importRef, 'ALLOW', {
           category: data.datasetCategory,
@@ -235,12 +248,16 @@ export function createDataImportsRouter(deps: {
     requirePermission(PERMISSIONS.WATER_BALANCE_WRITE),
     async (req, res, next) => {
       try {
-        const parsed = toggleImportRowApprovalSchema.parse(req.body);
+        const parsed = toggleImportRowApprovalSchema.safeParse(req.body);
+        if (!parsed.success) {
+          next(new AppError(400, 'VALIDATION_ERROR', 'Invalid row approval payload.', parsed.error.issues));
+          return;
+        }
         const data = await deps.dataImportsService.toggleRowApproval(
           getScope(req),
           String(req.params.importRef),
           String(req.params.rowId),
-          parsed.approvedForImport,
+          parsed.data.approvedForImport,
         );
         res.status(200).json({
           data,
@@ -261,13 +278,17 @@ export function createDataImportsRouter(deps: {
     requirePermission(PERMISSIONS.WATER_BALANCE_WRITE),
     async (req, res, next) => {
       try {
-        const parsed = submitDataImportSchema.parse(req.body);
+        const parsed = submitDataImportSchema.safeParse(req.body);
+        if (!parsed.success) {
+          next(new AppError(400, 'VALIDATION_ERROR', 'Invalid submit import payload.', parsed.error.issues));
+          return;
+        }
         const data = await deps.dataImportsService.submitForApproval(
           getScope(req),
           String(req.params.importRef),
           getActor(req),
-          parsed.expectedVersion,
-          parsed.notes,
+          parsed.data.expectedVersion,
+          parsed.data.notes,
         );
         await auditAction(req, 'DATA_IMPORT_SUBMITTED', data.importRef, 'ALLOW', {
           approvedRows: data.approvedRows,
@@ -291,13 +312,17 @@ export function createDataImportsRouter(deps: {
     requireAnyPermission(PERMISSIONS.INSPECTIONS_CLOSE),
     async (req, res, next) => {
       try {
-        const parsed = approveDataImportSchema.parse(req.body);
+        const parsed = approveDataImportSchema.safeParse(req.body);
+        if (!parsed.success) {
+          next(new AppError(400, 'VALIDATION_ERROR', 'Invalid approve import payload.', parsed.error.issues));
+          return;
+        }
         const data = await deps.dataImportsService.approveBatch(
           getScope(req),
           String(req.params.importRef),
           getActor(req),
-          parsed.expectedVersion,
-          parsed.notes,
+          parsed.data.expectedVersion,
+          parsed.data.notes,
         );
         await auditAction(req, 'DATA_IMPORT_APPROVED', data.importRef, 'ALLOW');
         res.status(200).json({
@@ -319,16 +344,20 @@ export function createDataImportsRouter(deps: {
     requireAnyPermission(PERMISSIONS.INSPECTIONS_CLOSE),
     async (req, res, next) => {
       try {
-        const parsed = rejectDataImportSchema.parse(req.body);
+        const parsed = rejectDataImportSchema.safeParse(req.body);
+        if (!parsed.success) {
+          next(new AppError(400, 'VALIDATION_ERROR', 'Invalid reject import payload.', parsed.error.issues));
+          return;
+        }
         const data = await deps.dataImportsService.rejectBatch(
           getScope(req),
           String(req.params.importRef),
           getActor(req),
-          parsed.expectedVersion,
-          parsed.reason,
+          parsed.data.expectedVersion,
+          parsed.data.reason,
         );
         await auditAction(req, 'DATA_IMPORT_REJECTED', data.importRef, 'ALLOW', {
-          reason: parsed.reason,
+          reason: parsed.data.reason,
         });
         res.status(200).json({
           data,
@@ -349,12 +378,16 @@ export function createDataImportsRouter(deps: {
     requirePermission(PERMISSIONS.WATER_BALANCE_WRITE),
     async (req, res, next) => {
       try {
-        const parsed = executeDataImportSchema.parse(req.body);
+        const parsed = executeDataImportSchema.safeParse(req.body);
+        if (!parsed.success) {
+          next(new AppError(400, 'VALIDATION_ERROR', 'Invalid execute import payload.', parsed.error.issues));
+          return;
+        }
         const data = await deps.dataImportsService.executeImport(
           getScope(req),
           String(req.params.importRef),
           getActor(req),
-          parsed.expectedVersion,
+          parsed.data.expectedVersion,
         );
         await auditAction(req, 'DATA_IMPORT_EXECUTED', data.importRef, 'ALLOW', {
           importedRows: data.importedRows,
@@ -366,6 +399,154 @@ export function createDataImportsRouter(deps: {
             requestId: req.requestId ?? 'unknown',
             generatedAt: new Date().toISOString(),
             dataOrigin: data.sourceClassification,
+          },
+        });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  // --- Phase 6: Official Government Water Data Sources & Live NWDP CKAN Discovery ---
+
+  router.get('/gov-sources', requirePermission(PERMISSIONS.GIS_READ), (req, res) => {
+    res.status(200).json({
+      data: {
+        providers: GOVERNMENT_DATA_PROVIDERS,
+        verifiedNwdpCatalog: nwdpService.getVerifiedCatalog(),
+        activeOpenDataProviders: GOVERNMENT_DATA_PROVIDERS.filter(
+          (p) => p.verificationStatus === 'ACTIVE_OPEN_DATA',
+        ).length,
+        persistenceMode: deps.dataImportsService.getPersistenceMode(),
+      },
+      meta: {
+        requestId: req.requestId ?? 'unknown',
+        generatedAt: new Date().toISOString(),
+        dataOrigin: 'SYSTEM',
+      },
+    });
+  });
+
+  router.get(
+    '/gov-sources/nwdp/discover',
+    requirePermission(PERMISSIONS.GIS_READ),
+    async (req, res, next) => {
+      const parsed = nwdpDiscoverQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        next(new AppError(400, 'VALIDATION_ERROR', 'Invalid discovery query parameters.', parsed.error.issues));
+        return;
+      }
+      try {
+        const result = await nwdpService.discoverDatasets(parsed.data.q, parsed.data.rows);
+        await auditAction(req, 'GOV_SOURCE_NWDP_DISCOVER', 'nwdp.nwic.gov.in', 'ALLOW', {
+          query: parsed.data.q,
+          returned: result.datasets.length,
+        });
+        res.status(200).json({
+          data: result,
+          meta: {
+            requestId: req.requestId ?? 'unknown',
+            generatedAt: new Date().toISOString(),
+            dataOrigin: 'SYSTEM',
+          },
+        });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.get(
+    '/gov-sources/nwdp/datasets/:datasetId',
+    requirePermission(PERMISSIONS.GIS_READ),
+    async (req, res, next) => {
+      try {
+        const result = await nwdpService.inspectDataset(String(req.params.datasetId ?? ''));
+        res.status(200).json({
+          data: result,
+          meta: {
+            requestId: req.requestId ?? 'unknown',
+            generatedAt: new Date().toISOString(),
+            dataOrigin: 'SYSTEM',
+          },
+        });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.get(
+    '/gov-sources/nwdp/preview',
+    requirePermission(PERMISSIONS.GIS_READ),
+    async (req, res, next) => {
+      const parsed = nwdpPreviewQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        next(new AppError(400, 'VALIDATION_ERROR', 'Invalid NWDP preview parameters.', parsed.error.issues));
+        return;
+      }
+      try {
+        const result = await nwdpService.fetchPreview(parsed.data);
+        await auditAction(req, 'GOV_SOURCE_NWDP_PREVIEW', parsed.data.datasetKey, 'ALLOW', {
+          fetchedCount: result.fetchedCount,
+          validCount: result.validCount,
+        });
+        res.status(200).json({
+          data: result,
+          meta: {
+            requestId: req.requestId ?? 'unknown',
+            generatedAt: new Date().toISOString(),
+            dataOrigin: 'IMPORTED_UNVERIFIED',
+          },
+        });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/gov-sources/nwdp/stage',
+    requirePermission(PERMISSIONS.WATER_BALANCE_WRITE),
+    async (req, res, next) => {
+      const parsed = nwdpStageRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        next(new AppError(400, 'VALIDATION_ERROR', 'Invalid NWDP staging request.', parsed.error.issues));
+        return;
+      }
+      try {
+        const preview = await nwdpService.fetchPreview(parsed.data);
+        const csvContent = nwdpService.buildWaterObservationsCsv(preview);
+        const safeName = `${preview.dataset.datasetKey}-offset-${parsed.data.offset}.csv`.replace(
+          /[^a-zA-Z0-9._-]/g,
+          '_',
+        );
+        // Always stage fetched government API rows as IMPORTED_UNVERIFIED; never auto-publish.
+        const batch = await deps.dataImportsService.uploadAndValidate(
+          getScope(req),
+          getActor(req),
+          {
+            datasetCategory: 'WATER_RESOURCE_OBSERVATIONS',
+            originalFilename: safeName,
+            sourceClassification: 'IMPORTED_UNVERIFIED',
+            csvContent,
+            notes:
+              parsed.data.notes ??
+              `Staged from live NWDP CKAN API (${preview.dataset.ckanPackageId}, offset=${parsed.data.offset}).`,
+          },
+        );
+        await auditAction(req, 'GOV_SOURCE_NWDP_STAGED', batch.importRef, 'ALLOW', {
+          datasetKey: preview.dataset.datasetKey,
+          fetchedCount: preview.fetchedCount,
+          validRows: batch.validRows,
+          invalidRows: batch.invalidRows,
+        });
+        res.status(201).json({
+          data: { batch, previewSummary: { upstreamTotalRecords: preview.upstreamTotalRecords, fetchedCount: preview.fetchedCount, unmappedDistrictCount: preview.unmappedDistrictCount } },
+          meta: {
+            requestId: req.requestId ?? 'unknown',
+            generatedAt: new Date().toISOString(),
+            dataOrigin: 'IMPORTED_UNVERIFIED',
           },
         });
       } catch (err) {

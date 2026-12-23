@@ -23,6 +23,13 @@ import {
   type ReservoirDataQuality,
   type ReservoirObservationDto,
 } from '../../../shared/infrastructure-intelligence.ts';
+import type {
+  WaterMeasurementType,
+  WaterPublicationStatus,
+  WaterResourceObservationDto,
+  WaterResourcePublicationEventDto,
+  WaterWorkflowAction,
+} from '../../../shared/water-resources.ts';
 import { AppError } from '../../middleware/error-handler.ts';
 import { wrapDatabaseError } from '../errors.ts';
 import type { NeerguardDatabase } from '../index.ts';
@@ -33,6 +40,8 @@ import {
   infrastructureRegistryAssets,
   infrastructureStatusHistory,
   reservoirObservations,
+  waterResourceObservations,
+  waterResourcePublicationHistory,
 } from '../schema/infrastructure-intelligence.ts';
 
 export interface CreateInfrastructureAssetPayload {
@@ -54,6 +63,8 @@ export interface CreateInfrastructureAssetPayload {
   capacityValue: number | null;
   capacityUnit: CapacityUnit | null;
   dataSource: InfrastructureDataSource;
+  sourceProvider?: string | null;
+  sourceReference?: string | null;
   technicalSpecs: InfrastructureTechnicalSpecs;
   actorUserId: string;
   actorRole: UserRole;
@@ -73,6 +84,8 @@ export interface UpdateInfrastructureAssetPayload {
   capacityUnit?: CapacityUnit | null;
   maintenanceStatus?: InfrastructureMaintenanceStatus;
   dataSource?: InfrastructureDataSource;
+  sourceProvider?: string | null;
+  sourceReference?: string | null;
   technicalSpecs?: InfrastructureTechnicalSpecs;
   updatedAt: string;
 }
@@ -145,16 +158,85 @@ export interface LinkIncidentPayload {
   linkedAt: string;
 }
 
+export interface SetAssetActivePayload {
+  assetId: string;
+  assetRef: string;
+  expectedVersion: number;
+  isActive: boolean;
+  reason: string;
+  actorUserId: string;
+  actorRole: UserRole;
+  changedAt: string;
+}
+
+export interface AddWaterObservationPayload {
+  assetId: string;
+  assetRef: string;
+  measurementType: WaterMeasurementType;
+  value: number;
+  unit: string;
+  observedAt: string;
+  dataOrigin: InfrastructureDataSource;
+  sourceProvider: string | null;
+  sourceReference: string | null;
+  collectionMethod: ObservationMethod;
+  recordedByUserId: string;
+  recordedByRole: UserRole;
+  importBatchRef: string | null;
+  verificationStatus: VerificationStatus;
+  supersedesObservationId: string | null;
+  correctionReason: string | null;
+  recordedAt: string;
+}
+
+export interface VerifyWorkflowPayload {
+  decision: 'VERIFIED' | 'REJECTED';
+  note: string | null;
+  actorUserId: string;
+  actorRole: UserRole;
+  verifiedAt: string;
+}
+
+export interface PublishWorkflowPayload {
+  note: string | null;
+  actorUserId: string;
+  actorRole: UserRole;
+  changedAt: string;
+}
+
 export interface InfrastructureRepository {
   readonly mode: 'POSTGRES' | 'IN_MEMORY_DEMO' | 'UNCONFIGURED';
   listAll(): Promise<InfrastructureAssetDto[]>;
   findByRef(assetRef: string): Promise<InfrastructureAssetDto | null>;
+  findObservationById(
+    observationId: string,
+  ): Promise<{ asset: InfrastructureAssetDto; observation: WaterResourceObservationDto } | null>;
   create(payload: CreateInfrastructureAssetPayload): Promise<InfrastructureAssetDto>;
   update(payload: UpdateInfrastructureAssetPayload): Promise<InfrastructureAssetDto>;
   updateStatus(payload: UpdateInfrastructureStatusPayload): Promise<InfrastructureAssetDto>;
+  setAssetActive(payload: SetAssetActivePayload): Promise<InfrastructureAssetDto>;
   addInspection(payload: AddInspectionPayload): Promise<InfrastructureAssetDto>;
   addMaintenance(payload: AddMaintenancePayload): Promise<InfrastructureAssetDto>;
   addReservoirObservation(payload: AddReservoirObservationPayload): Promise<InfrastructureAssetDto>;
+  addWaterObservation(payload: AddWaterObservationPayload): Promise<{
+    asset: InfrastructureAssetDto;
+    observation: WaterResourceObservationDto;
+  }>;
+  verifyWaterObservation(
+    observationId: string,
+    payload: VerifyWorkflowPayload,
+  ): Promise<{ asset: InfrastructureAssetDto; observation: WaterResourceObservationDto }>;
+  publishWaterObservation(
+    observationId: string,
+    payload: PublishWorkflowPayload,
+  ): Promise<{ asset: InfrastructureAssetDto; observation: WaterResourceObservationDto }>;
+  unpublishWaterObservation(
+    observationId: string,
+    payload: PublishWorkflowPayload,
+  ): Promise<{ asset: InfrastructureAssetDto; observation: WaterResourceObservationDto }>;
+  verifyAsset(assetId: string, payload: VerifyWorkflowPayload): Promise<InfrastructureAssetDto>;
+  publishAsset(assetId: string, payload: PublishWorkflowPayload): Promise<InfrastructureAssetDto>;
+  unpublishAsset(assetId: string, payload: PublishWorkflowPayload): Promise<InfrastructureAssetDto>;
   linkIncident(payload: LinkIncidentPayload): Promise<InfrastructureAssetDto>;
   unlinkIncident(assetId: string, linkId: string): Promise<InfrastructureAssetDto>;
 }
@@ -179,6 +261,9 @@ export function createUnconfiguredInfrastructureRepository(): InfrastructureRepo
     async findByRef() {
       throw unavailable();
     },
+    async findObservationById() {
+      throw unavailable();
+    },
     async create() {
       throw unavailable();
     },
@@ -188,6 +273,9 @@ export function createUnconfiguredInfrastructureRepository(): InfrastructureRepo
     async updateStatus() {
       throw unavailable();
     },
+    async setAssetActive() {
+      throw unavailable();
+    },
     async addInspection() {
       throw unavailable();
     },
@@ -195,6 +283,27 @@ export function createUnconfiguredInfrastructureRepository(): InfrastructureRepo
       throw unavailable();
     },
     async addReservoirObservation() {
+      throw unavailable();
+    },
+    async addWaterObservation() {
+      throw unavailable();
+    },
+    async verifyWaterObservation() {
+      throw unavailable();
+    },
+    async publishWaterObservation() {
+      throw unavailable();
+    },
+    async unpublishWaterObservation() {
+      throw unavailable();
+    },
+    async verifyAsset() {
+      throw unavailable();
+    },
+    async publishAsset() {
+      throw unavailable();
+    },
+    async unpublishAsset() {
       throw unavailable();
     },
     async linkIncident() {
@@ -213,6 +322,8 @@ function cloneAsset(asset: InfrastructureAssetDto): InfrastructureAssetDto {
     inspections: asset.inspections.map((i) => ({ ...i })),
     maintenanceRecords: asset.maintenanceRecords.map((m) => ({ ...m })),
     reservoirObservations: asset.reservoirObservations.map((r) => ({ ...r })),
+    waterObservations: (asset.waterObservations ?? []).map((o) => ({ ...o })),
+    publicationHistory: (asset.publicationHistory ?? []).map((e) => ({ ...e })),
     statusHistory: asset.statusHistory.map((h) => ({ ...h })),
     incidentLinks: asset.incidentLinks.map((l) => ({ ...l })),
   };
@@ -259,6 +370,16 @@ export function createInMemoryInfrastructureRepository(
       return found ? cloneAsset(found) : null;
     },
 
+    async findObservationById(observationId: string) {
+      for (const asset of store) {
+        const found = (asset.waterObservations ?? []).find((o) => o.id === observationId);
+        if (found) {
+          return { asset: cloneAsset(asset), observation: { ...found } };
+        }
+      }
+      return null;
+    },
+
     async create(payload) {
       const dup = store.find((a) => a.assetRef.toUpperCase() === payload.assetRef.toUpperCase());
       if (dup) {
@@ -291,6 +412,20 @@ export function createInMemoryInfrastructureRepository(
         capacityUnit: payload.capacityUnit,
         lastInspectionAt: null,
         dataSource: payload.dataSource,
+        sourceProvider: payload.sourceProvider ?? null,
+        sourceReference: payload.sourceReference ?? null,
+        registeredByUserId: payload.actorUserId,
+        isActive: true,
+        verificationStatus: 'UNVERIFIED',
+        verifiedByUserId: null,
+        verifiedAt: null,
+        verificationNote: null,
+        publicationStatus: 'DRAFT',
+        publishedByUserId: null,
+        publishedAt: null,
+        unpublishedByUserId: null,
+        unpublishedAt: null,
+        publicationNote: null,
         technicalSpecs: { ...payload.technicalSpecs },
         rowVersion: 1,
         createdAt: payload.createdAt,
@@ -298,6 +433,8 @@ export function createInMemoryInfrastructureRepository(
         inspections: [],
         maintenanceRecords: [],
         reservoirObservations: [],
+        waterObservations: [],
+        publicationHistory: [],
         statusHistory: [
           {
             id: crypto.randomUUID(),
@@ -336,6 +473,8 @@ export function createInMemoryInfrastructureRepository(
         asset.maintenanceStatus = payload.maintenanceStatus;
       }
       if (payload.dataSource !== undefined) asset.dataSource = payload.dataSource;
+      if (payload.sourceProvider !== undefined) asset.sourceProvider = payload.sourceProvider;
+      if (payload.sourceReference !== undefined) asset.sourceReference = payload.sourceReference;
       if (payload.technicalSpecs !== undefined) {
         asset.technicalSpecs = { ...asset.technicalSpecs, ...payload.technicalSpecs };
       }
@@ -360,6 +499,42 @@ export function createInMemoryInfrastructureRepository(
         previousConditionStatus: payload.previousConditionStatus,
         newConditionStatus: payload.conditionStatus,
         reason: payload.reason,
+        actorUserId: payload.actorUserId,
+        actorRole: payload.actorRole,
+        changedAt: payload.changedAt,
+      });
+      return cloneAsset(asset);
+    },
+
+    async setAssetActive(payload) {
+      const asset = findMutableOrThrow(payload.assetId);
+      assertVersion(asset, payload.expectedVersion);
+      asset.isActive = payload.isActive;
+      asset.rowVersion += 1;
+      asset.updatedAt = payload.changedAt;
+      if (!asset.publicationHistory) asset.publicationHistory = [];
+      (asset.publicationHistory as WaterResourcePublicationEventDto[]).unshift({
+        id: crypto.randomUUID(),
+        entityType: 'RESOURCE',
+        entityId: asset.id,
+        assetRef: asset.assetRef,
+        action: payload.isActive ? 'ACTIVATED' : 'DEACTIVATED',
+        previousVerificationStatus: asset.verificationStatus ?? 'UNVERIFIED',
+        newVerificationStatus: asset.verificationStatus ?? 'UNVERIFIED',
+        previousPublicationStatus: asset.publicationStatus ?? 'DRAFT',
+        newPublicationStatus: asset.publicationStatus ?? 'DRAFT',
+        note: payload.reason,
+        actorUserId: payload.actorUserId,
+        actorRole: payload.actorRole,
+        createdAt: payload.changedAt,
+      });
+      (asset.statusHistory as InfrastructureStatusHistoryDto[]).unshift({
+        id: crypto.randomUUID(),
+        previousOperationalStatus: asset.operationalStatus,
+        newOperationalStatus: asset.operationalStatus,
+        previousConditionStatus: asset.conditionStatus,
+        newConditionStatus: asset.conditionStatus,
+        reason: `${payload.isActive ? 'Resource activated' : 'Resource deactivated'}: ${payload.reason}`,
         actorUserId: payload.actorUserId,
         actorRole: payload.actorRole,
         changedAt: payload.changedAt,
@@ -452,6 +627,253 @@ export function createInMemoryInfrastructureRepository(
       return cloneAsset(asset);
     },
 
+    async addWaterObservation(payload) {
+      const asset = findMutableOrThrow(payload.assetId);
+      if (!asset.waterObservations) asset.waterObservations = [];
+      if (!asset.publicationHistory) asset.publicationHistory = [];
+      const obs: WaterResourceObservationDto = {
+        id: crypto.randomUUID(),
+        assetId: asset.id,
+        assetRef: asset.assetRef,
+        measurementType: payload.measurementType,
+        value: payload.value,
+        unit: payload.unit,
+        observedAt: payload.observedAt,
+        dataOrigin: payload.dataOrigin,
+        sourceProvider: payload.sourceProvider,
+        sourceReference: payload.sourceReference,
+        collectionMethod: payload.collectionMethod,
+        recordedByUserId: payload.recordedByUserId,
+        recordedByRole: payload.recordedByRole,
+        importBatchRef: payload.importBatchRef,
+        verificationStatus: payload.verificationStatus,
+        verifiedByUserId: null,
+        verifiedByRole: null,
+        verifiedAt: null,
+        verificationNote: null,
+        publicationStatus: 'DRAFT',
+        publishedByUserId: null,
+        publishedByRole: null,
+        publishedAt: null,
+        unpublishedAt: null,
+        unpublishedByUserId: null,
+        publicationNote: null,
+        supersedesObservationId: payload.supersedesObservationId,
+        correctionReason: payload.correctionReason,
+        recordedAt: payload.recordedAt,
+        updatedAt: payload.recordedAt,
+      };
+      (asset.waterObservations as WaterResourceObservationDto[]).unshift(obs);
+      (asset.waterObservations as WaterResourceObservationDto[]).sort((a, b) =>
+        b.observedAt.localeCompare(a.observedAt),
+      );
+      (asset.publicationHistory as WaterResourcePublicationEventDto[]).unshift({
+        id: crypto.randomUUID(),
+        entityType: 'OBSERVATION',
+        entityId: obs.id,
+        assetRef: asset.assetRef,
+        action: payload.supersedesObservationId ? 'CORRECTION_SUBMITTED' : 'SUBMITTED',
+        previousVerificationStatus: null,
+        newVerificationStatus: obs.verificationStatus,
+        previousPublicationStatus: null,
+        newPublicationStatus: 'DRAFT',
+        note: payload.correctionReason ?? payload.sourceReference ?? null,
+        actorUserId: payload.recordedByUserId,
+        actorRole: payload.recordedByRole,
+        createdAt: payload.recordedAt,
+      });
+      asset.updatedAt = payload.recordedAt;
+      return { asset: cloneAsset(asset), observation: { ...obs } };
+    },
+
+    async verifyWaterObservation(observationId, payload) {
+      for (const asset of store) {
+        const list = (asset.waterObservations ?? []) as WaterResourceObservationDto[];
+        const obs = list.find((o) => o.id === observationId);
+        if (obs) {
+          const prevVer = obs.verificationStatus;
+          obs.verificationStatus = payload.decision;
+          obs.verifiedByUserId = payload.actorUserId;
+          obs.verifiedByRole = payload.actorRole;
+          obs.verifiedAt = payload.verifiedAt;
+          obs.verificationNote = payload.note;
+          obs.updatedAt = payload.verifiedAt;
+          if (!asset.publicationHistory) asset.publicationHistory = [];
+          (asset.publicationHistory as WaterResourcePublicationEventDto[]).unshift({
+            id: crypto.randomUUID(),
+            entityType: 'OBSERVATION',
+            entityId: obs.id,
+            assetRef: asset.assetRef,
+            action: payload.decision === 'VERIFIED' ? 'VERIFIED' : 'REJECTED',
+            previousVerificationStatus: prevVer,
+            newVerificationStatus: payload.decision,
+            previousPublicationStatus: obs.publicationStatus,
+            newPublicationStatus: obs.publicationStatus,
+            note: payload.note,
+            actorUserId: payload.actorUserId,
+            actorRole: payload.actorRole,
+            createdAt: payload.verifiedAt,
+          });
+          asset.updatedAt = payload.verifiedAt;
+          return { asset: cloneAsset(asset), observation: { ...obs } };
+        }
+      }
+      throw new AppError(404, 'OBSERVATION_NOT_FOUND', 'Water resource observation not found.');
+    },
+
+    async publishWaterObservation(observationId, payload) {
+      for (const asset of store) {
+        const list = (asset.waterObservations ?? []) as WaterResourceObservationDto[];
+        const obs = list.find((o) => o.id === observationId);
+        if (obs) {
+          const prevPub = obs.publicationStatus;
+          obs.publicationStatus = 'PUBLISHED';
+          obs.publishedByUserId = payload.actorUserId;
+          obs.publishedByRole = payload.actorRole;
+          obs.publishedAt = payload.changedAt;
+          obs.publicationNote = payload.note;
+          obs.updatedAt = payload.changedAt;
+          if (!asset.publicationHistory) asset.publicationHistory = [];
+          (asset.publicationHistory as WaterResourcePublicationEventDto[]).unshift({
+            id: crypto.randomUUID(),
+            entityType: 'OBSERVATION',
+            entityId: obs.id,
+            assetRef: asset.assetRef,
+            action: 'PUBLISHED',
+            previousVerificationStatus: obs.verificationStatus,
+            newVerificationStatus: obs.verificationStatus,
+            previousPublicationStatus: prevPub,
+            newPublicationStatus: 'PUBLISHED',
+            note: payload.note,
+            actorUserId: payload.actorUserId,
+            actorRole: payload.actorRole,
+            createdAt: payload.changedAt,
+          });
+          asset.updatedAt = payload.changedAt;
+          return { asset: cloneAsset(asset), observation: { ...obs } };
+        }
+      }
+      throw new AppError(404, 'OBSERVATION_NOT_FOUND', 'Water resource observation not found.');
+    },
+
+    async unpublishWaterObservation(observationId, payload) {
+      for (const asset of store) {
+        const list = (asset.waterObservations ?? []) as WaterResourceObservationDto[];
+        const obs = list.find((o) => o.id === observationId);
+        if (obs) {
+          const prevPub = obs.publicationStatus;
+          obs.publicationStatus = 'UNPUBLISHED';
+          obs.unpublishedByUserId = payload.actorUserId;
+          obs.unpublishedAt = payload.changedAt;
+          obs.publicationNote = payload.note;
+          obs.updatedAt = payload.changedAt;
+          if (!asset.publicationHistory) asset.publicationHistory = [];
+          (asset.publicationHistory as WaterResourcePublicationEventDto[]).unshift({
+            id: crypto.randomUUID(),
+            entityType: 'OBSERVATION',
+            entityId: obs.id,
+            assetRef: asset.assetRef,
+            action: 'UNPUBLISHED',
+            previousVerificationStatus: obs.verificationStatus,
+            newVerificationStatus: obs.verificationStatus,
+            previousPublicationStatus: prevPub,
+            newPublicationStatus: 'UNPUBLISHED',
+            note: payload.note,
+            actorUserId: payload.actorUserId,
+            actorRole: payload.actorRole,
+            createdAt: payload.changedAt,
+          });
+          asset.updatedAt = payload.changedAt;
+          return { asset: cloneAsset(asset), observation: { ...obs } };
+        }
+      }
+      throw new AppError(404, 'OBSERVATION_NOT_FOUND', 'Water resource observation not found.');
+    },
+
+    async verifyAsset(assetId, payload) {
+      const asset = findMutableOrThrow(assetId);
+      const prevVer = asset.verificationStatus ?? 'UNVERIFIED';
+      asset.verificationStatus = payload.decision;
+      asset.verifiedByUserId = payload.actorUserId;
+      asset.verifiedAt = payload.verifiedAt;
+      asset.verificationNote = payload.note;
+      asset.rowVersion += 1;
+      asset.updatedAt = payload.verifiedAt;
+      if (!asset.publicationHistory) asset.publicationHistory = [];
+      (asset.publicationHistory as WaterResourcePublicationEventDto[]).unshift({
+        id: crypto.randomUUID(),
+        entityType: 'RESOURCE',
+        entityId: asset.id,
+        assetRef: asset.assetRef,
+        action: payload.decision === 'VERIFIED' ? 'RESOURCE_VERIFIED' : 'RESOURCE_REJECTED',
+        previousVerificationStatus: prevVer,
+        newVerificationStatus: payload.decision,
+        previousPublicationStatus: asset.publicationStatus ?? 'DRAFT',
+        newPublicationStatus: asset.publicationStatus ?? 'DRAFT',
+        note: payload.note,
+        actorUserId: payload.actorUserId,
+        actorRole: payload.actorRole,
+        createdAt: payload.verifiedAt,
+      });
+      return cloneAsset(asset);
+    },
+
+    async publishAsset(assetId, payload) {
+      const asset = findMutableOrThrow(assetId);
+      const prevPub = asset.publicationStatus ?? 'DRAFT';
+      asset.publicationStatus = 'PUBLISHED';
+      asset.publishedByUserId = payload.actorUserId;
+      asset.publishedAt = payload.changedAt;
+      asset.publicationNote = payload.note;
+      asset.rowVersion += 1;
+      asset.updatedAt = payload.changedAt;
+      if (!asset.publicationHistory) asset.publicationHistory = [];
+      (asset.publicationHistory as WaterResourcePublicationEventDto[]).unshift({
+        id: crypto.randomUUID(),
+        entityType: 'RESOURCE',
+        entityId: asset.id,
+        assetRef: asset.assetRef,
+        action: 'RESOURCE_PUBLISHED',
+        previousVerificationStatus: asset.verificationStatus ?? 'UNVERIFIED',
+        newVerificationStatus: asset.verificationStatus ?? 'UNVERIFIED',
+        previousPublicationStatus: prevPub,
+        newPublicationStatus: 'PUBLISHED',
+        note: payload.note,
+        actorUserId: payload.actorUserId,
+        actorRole: payload.actorRole,
+        createdAt: payload.changedAt,
+      });
+      return cloneAsset(asset);
+    },
+
+    async unpublishAsset(assetId, payload) {
+      const asset = findMutableOrThrow(assetId);
+      const prevPub = asset.publicationStatus ?? 'DRAFT';
+      asset.publicationStatus = 'UNPUBLISHED';
+      asset.unpublishedByUserId = payload.actorUserId;
+      asset.unpublishedAt = payload.changedAt;
+      asset.publicationNote = payload.note;
+      asset.rowVersion += 1;
+      asset.updatedAt = payload.changedAt;
+      if (!asset.publicationHistory) asset.publicationHistory = [];
+      (asset.publicationHistory as WaterResourcePublicationEventDto[]).unshift({
+        id: crypto.randomUUID(),
+        entityType: 'RESOURCE',
+        entityId: asset.id,
+        assetRef: asset.assetRef,
+        action: 'RESOURCE_UNPUBLISHED',
+        previousVerificationStatus: asset.verificationStatus ?? 'UNVERIFIED',
+        newVerificationStatus: asset.verificationStatus ?? 'UNVERIFIED',
+        previousPublicationStatus: prevPub,
+        newPublicationStatus: 'UNPUBLISHED',
+        note: payload.note,
+        actorUserId: payload.actorUserId,
+        actorRole: payload.actorRole,
+        createdAt: payload.changedAt,
+      });
+      return cloneAsset(asset);
+    },
+
     async linkIncident(payload) {
       const asset = findMutableOrThrow(payload.assetId);
       const normalizedRef = payload.incidentRef.trim().toUpperCase();
@@ -519,33 +941,44 @@ export function createPostgresInfrastructureRepository(
     if (rows.length === 0) return [];
     const ids = rows.map((r) => r.id);
 
-    const [inspections, maintenance, observations, history, links] = await Promise.all([
-      exec
-        .select()
-        .from(infrastructureInspections)
-        .where(inArray(infrastructureInspections.assetId, ids))
-        .orderBy(desc(infrastructureInspections.recordedAt)),
-      exec
-        .select()
-        .from(infrastructureMaintenanceRecords)
-        .where(inArray(infrastructureMaintenanceRecords.assetId, ids))
-        .orderBy(desc(infrastructureMaintenanceRecords.recordedAt)),
-      exec
-        .select()
-        .from(reservoirObservations)
-        .where(inArray(reservoirObservations.assetId, ids))
-        .orderBy(reservoirObservations.recordedAt),
-      exec
-        .select()
-        .from(infrastructureStatusHistory)
-        .where(inArray(infrastructureStatusHistory.assetId, ids))
-        .orderBy(desc(infrastructureStatusHistory.changedAt)),
-      exec
-        .select()
-        .from(infrastructureIncidentLinks)
-        .where(inArray(infrastructureIncidentLinks.assetId, ids))
-        .orderBy(desc(infrastructureIncidentLinks.linkedAt)),
-    ]);
+    const [inspections, maintenance, observations, waterObs, pubHistory, history, links] =
+      await Promise.all([
+        exec
+          .select()
+          .from(infrastructureInspections)
+          .where(inArray(infrastructureInspections.assetId, ids))
+          .orderBy(desc(infrastructureInspections.recordedAt)),
+        exec
+          .select()
+          .from(infrastructureMaintenanceRecords)
+          .where(inArray(infrastructureMaintenanceRecords.assetId, ids))
+          .orderBy(desc(infrastructureMaintenanceRecords.recordedAt)),
+        exec
+          .select()
+          .from(reservoirObservations)
+          .where(inArray(reservoirObservations.assetId, ids))
+          .orderBy(reservoirObservations.recordedAt),
+        exec
+          .select()
+          .from(waterResourceObservations)
+          .where(inArray(waterResourceObservations.assetId, ids))
+          .orderBy(desc(waterResourceObservations.observedAt)),
+        exec
+          .select()
+          .from(waterResourcePublicationHistory)
+          .where(inArray(waterResourcePublicationHistory.assetId, ids))
+          .orderBy(desc(waterResourcePublicationHistory.createdAt)),
+        exec
+          .select()
+          .from(infrastructureStatusHistory)
+          .where(inArray(infrastructureStatusHistory.assetId, ids))
+          .orderBy(desc(infrastructureStatusHistory.changedAt)),
+        exec
+          .select()
+          .from(infrastructureIncidentLinks)
+          .where(inArray(infrastructureIncidentLinks.assetId, ids))
+          .orderBy(desc(infrastructureIncidentLinks.linkedAt)),
+      ]);
 
     const groupBy = <T extends { assetId: string }>(list: T[]): Map<string, T[]> => {
       const map = new Map<string, T[]>();
@@ -560,6 +993,8 @@ export function createPostgresInfrastructureRepository(
     const inspMap = groupBy(inspections);
     const maintMap = groupBy(maintenance);
     const obsMap = groupBy(observations);
+    const waterObsMap = groupBy(waterObs);
+    const pubHistMap = groupBy(pubHistory);
     const histMap = groupBy(history);
     const linkMap = groupBy(links);
 
@@ -585,6 +1020,20 @@ export function createPostgresInfrastructureRepository(
       capacityUnit: (r.capacityUnit as CapacityUnit | null) ?? null,
       lastInspectionAt: r.lastInspectionAt ? r.lastInspectionAt.toISOString() : null,
       dataSource: r.dataSource,
+      sourceProvider: r.sourceProvider ?? null,
+      sourceReference: r.sourceReference ?? null,
+      registeredByUserId: r.registeredByUserId ?? null,
+      isActive: r.isActive,
+      verificationStatus: r.verificationStatus,
+      verifiedByUserId: r.verifiedByUserId ?? null,
+      verifiedAt: r.verifiedAt ? r.verifiedAt.toISOString() : null,
+      verificationNote: r.verificationNote ?? null,
+      publicationStatus: r.publicationStatus,
+      publishedByUserId: r.publishedByUserId ?? null,
+      publishedAt: r.publishedAt ? r.publishedAt.toISOString() : null,
+      unpublishedByUserId: r.unpublishedByUserId ?? null,
+      unpublishedAt: r.unpublishedAt ? r.unpublishedAt.toISOString() : null,
+      publicationNote: r.publicationNote ?? null,
       technicalSpecs: r.technicalSpecs ?? {},
       rowVersion: r.rowVersion,
       createdAt: r.createdAt.toISOString(),
@@ -629,6 +1078,53 @@ export function createPostgresInfrastructureRepository(
         observationMethod: o.observationMethod,
         ingestedAt: o.ingestedAt.toISOString(),
         verificationStatus: o.verificationStatus,
+      })),
+      waterObservations: (waterObsMap.get(r.id) ?? []).map((o) => ({
+        id: o.id,
+        assetId: o.assetId,
+        assetRef: r.assetRef,
+        measurementType: o.measurementType,
+        value: Number(o.value),
+        unit: o.unit,
+        observedAt: o.observedAt.toISOString(),
+        dataOrigin: o.dataOrigin,
+        sourceProvider: o.sourceProvider ?? null,
+        sourceReference: o.sourceReference ?? null,
+        collectionMethod: o.collectionMethod,
+        recordedByUserId: o.recordedByUserId,
+        recordedByRole: o.recordedByRole,
+        importBatchRef: o.importBatchRef ?? null,
+        verificationStatus: o.verificationStatus,
+        verifiedByUserId: o.verifiedByUserId ?? null,
+        verifiedByRole: o.verifiedByRole ?? null,
+        verifiedAt: o.verifiedAt ? o.verifiedAt.toISOString() : null,
+        verificationNote: o.verificationNote ?? null,
+        publicationStatus: o.publicationStatus,
+        publishedByUserId: o.publishedByUserId ?? null,
+        publishedByRole: o.publishedByRole ?? null,
+        publishedAt: o.publishedAt ? o.publishedAt.toISOString() : null,
+        unpublishedAt: o.unpublishedAt ? o.unpublishedAt.toISOString() : null,
+        unpublishedByUserId: o.unpublishedByUserId ?? null,
+        publicationNote: o.publicationNote ?? null,
+        supersedesObservationId: o.supersedesObservationId ?? null,
+        correctionReason: o.correctionReason ?? null,
+        recordedAt: o.recordedAt.toISOString(),
+        updatedAt: o.updatedAt.toISOString(),
+      })),
+      publicationHistory: (pubHistMap.get(r.id) ?? []).map((e) => ({
+        id: e.id,
+        entityType: e.entityType as 'RESOURCE' | 'OBSERVATION',
+        entityId: e.entityId,
+        assetRef: e.assetRef,
+        action: e.action as WaterWorkflowAction,
+        previousVerificationStatus: e.previousVerificationStatus ?? null,
+        newVerificationStatus: e.newVerificationStatus ?? null,
+        previousPublicationStatus: (e.previousPublicationStatus as WaterPublicationStatus) ?? null,
+        newPublicationStatus: (e.newPublicationStatus as WaterPublicationStatus) ?? null,
+        note: e.note ?? null,
+        actorUserId: e.actorUserId,
+        actorRole: e.actorRole as WaterResourcePublicationEventDto['actorRole'],
+        createdAt: e.createdAt.toISOString(),
       })),
       statusHistory: (histMap.get(r.id) ?? []).map((h) => ({
         id: h.id,
@@ -710,6 +1206,24 @@ export function createPostgresInfrastructureRepository(
       }
     },
 
+    async findObservationById(observationId: string) {
+      try {
+        const db = getDb();
+        const [row] = await db
+          .select()
+          .from(waterResourceObservations)
+          .where(eq(waterResourceObservations.id, observationId))
+          .limit(1);
+        if (!row) return null;
+        const asset = await loadById(db, row.assetId);
+        const obs = (asset.waterObservations ?? []).find((o) => o.id === row.id);
+        if (!obs) return null;
+        return { asset, observation: obs };
+      } catch (err) {
+        throw wrapDatabaseError(err, 'find water observation');
+      }
+    },
+
     async create(payload) {
       return await withTransaction(async (tx) => {
         const createdAt = new Date(payload.createdAt);
@@ -734,6 +1248,12 @@ export function createPostgresInfrastructureRepository(
             capacityValue: payload.capacityValue != null ? String(payload.capacityValue) : null,
             capacityUnit: payload.capacityUnit,
             dataSource: payload.dataSource,
+            sourceProvider: payload.sourceProvider ?? null,
+            sourceReference: payload.sourceReference ?? null,
+            registeredByUserId: payload.actorUserId,
+            isActive: true,
+            verificationStatus: 'UNVERIFIED',
+            publicationStatus: 'DRAFT',
             technicalSpecs: payload.technicalSpecs,
             rowVersion: 1,
             createdAt,
@@ -778,6 +1298,8 @@ export function createPostgresInfrastructureRepository(
         if (payload.capacityUnit !== undefined) patch.capacityUnit = payload.capacityUnit;
         if (payload.maintenanceStatus !== undefined) patch.maintenanceStatus = payload.maintenanceStatus;
         if (payload.dataSource !== undefined) patch.dataSource = payload.dataSource;
+        if (payload.sourceProvider !== undefined) patch.sourceProvider = payload.sourceProvider;
+        if (payload.sourceReference !== undefined) patch.sourceReference = payload.sourceReference;
         if (payload.technicalSpecs !== undefined) patch.technicalSpecs = payload.technicalSpecs;
 
         const updated = await tx
@@ -830,6 +1352,70 @@ export function createPostgresInfrastructureRepository(
 
         return await loadById(tx, payload.assetId);
       }, 'update infrastructure asset status');
+    },
+
+    async setAssetActive(payload) {
+      return await withTransaction(async (tx) => {
+        const now = new Date(payload.changedAt);
+        const [current] = await tx
+          .select({
+            operationalStatus: infrastructureRegistryAssets.operationalStatus,
+            conditionStatus: infrastructureRegistryAssets.conditionStatus,
+            verificationStatus: infrastructureRegistryAssets.verificationStatus,
+            publicationStatus: infrastructureRegistryAssets.publicationStatus,
+          })
+          .from(infrastructureRegistryAssets)
+          .where(eq(infrastructureRegistryAssets.id, payload.assetId))
+          .limit(1);
+        if (!current) {
+          throw new AppError(404, 'ASSET_NOT_FOUND', 'Infrastructure asset not found.');
+        }
+        const updated = await tx
+          .update(infrastructureRegistryAssets)
+          .set({
+            isActive: payload.isActive,
+            rowVersion: sql`${infrastructureRegistryAssets.rowVersion} + 1`,
+            updatedAt: now,
+          })
+          .where(
+            and(
+              eq(infrastructureRegistryAssets.id, payload.assetId),
+              eq(infrastructureRegistryAssets.rowVersion, payload.expectedVersion),
+            ),
+          )
+          .returning({ id: infrastructureRegistryAssets.id });
+        assertOptimisticLock(updated);
+
+        await tx.insert(infrastructureStatusHistory).values({
+          assetId: payload.assetId,
+          previousOperationalStatus: current.operationalStatus,
+          newOperationalStatus: current.operationalStatus,
+          previousConditionStatus: current.conditionStatus,
+          newConditionStatus: current.conditionStatus,
+          reason: `${payload.isActive ? 'Resource activated' : 'Resource deactivated'}: ${payload.reason}`,
+          actorUserId: payload.actorUserId,
+          actorRole: payload.actorRole,
+          changedAt: now,
+        });
+
+        await tx.insert(waterResourcePublicationHistory).values({
+          entityType: 'RESOURCE',
+          entityId: payload.assetId,
+          assetId: payload.assetId,
+          assetRef: payload.assetRef,
+          action: payload.isActive ? 'ACTIVATED' : 'DEACTIVATED',
+          previousVerificationStatus: current.verificationStatus,
+          newVerificationStatus: current.verificationStatus,
+          previousPublicationStatus: current.publicationStatus,
+          newPublicationStatus: current.publicationStatus,
+          note: payload.reason,
+          actorUserId: payload.actorUserId,
+          actorRole: payload.actorRole,
+          createdAt: now,
+        });
+
+        return await loadById(tx, payload.assetId);
+      }, 'toggle water resource active status');
     },
 
     async addInspection(payload) {
@@ -945,6 +1531,330 @@ export function createPostgresInfrastructureRepository(
 
         return await loadById(tx, payload.assetId);
       }, 'record reservoir observation');
+    },
+
+    async addWaterObservation(payload) {
+      return await withTransaction(async (tx) => {
+        const now = new Date(payload.recordedAt);
+        const [inserted] = await tx
+          .insert(waterResourceObservations)
+          .values({
+            assetId: payload.assetId,
+            measurementType: payload.measurementType,
+            value: String(payload.value),
+            unit: payload.unit,
+            observedAt: new Date(payload.observedAt),
+            dataOrigin: payload.dataOrigin,
+            sourceProvider: payload.sourceProvider,
+            sourceReference: payload.sourceReference,
+            collectionMethod: payload.collectionMethod,
+            recordedByUserId: payload.recordedByUserId,
+            recordedByRole: payload.recordedByRole,
+            importBatchRef: payload.importBatchRef,
+            verificationStatus: payload.verificationStatus,
+            publicationStatus: 'DRAFT',
+            supersedesObservationId: payload.supersedesObservationId,
+            correctionReason: payload.correctionReason,
+            recordedAt: now,
+            updatedAt: now,
+          })
+          .returning();
+
+        await tx.insert(waterResourcePublicationHistory).values({
+          entityType: 'OBSERVATION',
+          entityId: inserted.id,
+          assetId: payload.assetId,
+          assetRef: payload.assetRef,
+          action: payload.supersedesObservationId ? 'CORRECTION_SUBMITTED' : 'SUBMITTED',
+          previousVerificationStatus: null,
+          newVerificationStatus: payload.verificationStatus,
+          previousPublicationStatus: null,
+          newPublicationStatus: 'DRAFT',
+          note: payload.correctionReason ?? payload.sourceReference ?? null,
+          actorUserId: payload.recordedByUserId,
+          actorRole: payload.recordedByRole,
+          createdAt: now,
+        });
+
+        const asset = await loadById(tx, payload.assetId);
+        const observation = (asset.waterObservations ?? []).find((o) => o.id === inserted.id)!;
+        return { asset, observation };
+      }, 'record water resource observation');
+    },
+
+    async verifyWaterObservation(observationId, payload) {
+      return await withTransaction(async (tx) => {
+        const now = new Date(payload.verifiedAt);
+        const [current] = await tx
+          .select()
+          .from(waterResourceObservations)
+          .where(eq(waterResourceObservations.id, observationId))
+          .limit(1);
+        if (!current) {
+          throw new AppError(404, 'OBSERVATION_NOT_FOUND', 'Water resource observation not found.');
+        }
+
+        await tx
+          .update(waterResourceObservations)
+          .set({
+            verificationStatus: payload.decision,
+            verifiedByUserId: payload.actorUserId,
+            verifiedByRole: payload.actorRole,
+            verifiedAt: now,
+            verificationNote: payload.note,
+            updatedAt: now,
+          })
+          .where(eq(waterResourceObservations.id, observationId));
+
+        const asset = await loadById(tx, current.assetId);
+        await tx.insert(waterResourcePublicationHistory).values({
+          entityType: 'OBSERVATION',
+          entityId: observationId,
+          assetId: current.assetId,
+          assetRef: asset.assetRef,
+          action: payload.decision === 'VERIFIED' ? 'VERIFIED' : 'REJECTED',
+          previousVerificationStatus: current.verificationStatus,
+          newVerificationStatus: payload.decision,
+          previousPublicationStatus: current.publicationStatus,
+          newPublicationStatus: current.publicationStatus,
+          note: payload.note,
+          actorUserId: payload.actorUserId,
+          actorRole: payload.actorRole,
+          createdAt: now,
+        });
+
+        const updatedAsset = await loadById(tx, current.assetId);
+        const observation = (updatedAsset.waterObservations ?? []).find(
+          (o) => o.id === observationId,
+        )!;
+        return { asset: updatedAsset, observation };
+      }, 'verify water observation');
+    },
+
+    async publishWaterObservation(observationId, payload) {
+      return await withTransaction(async (tx) => {
+        const now = new Date(payload.changedAt);
+        const [current] = await tx
+          .select()
+          .from(waterResourceObservations)
+          .where(eq(waterResourceObservations.id, observationId))
+          .limit(1);
+        if (!current) {
+          throw new AppError(404, 'OBSERVATION_NOT_FOUND', 'Water resource observation not found.');
+        }
+
+        await tx
+          .update(waterResourceObservations)
+          .set({
+            publicationStatus: 'PUBLISHED',
+            publishedByUserId: payload.actorUserId,
+            publishedByRole: payload.actorRole,
+            publishedAt: now,
+            publicationNote: payload.note,
+            updatedAt: now,
+          })
+          .where(eq(waterResourceObservations.id, observationId));
+
+        const asset = await loadById(tx, current.assetId);
+        await tx.insert(waterResourcePublicationHistory).values({
+          entityType: 'OBSERVATION',
+          entityId: observationId,
+          assetId: current.assetId,
+          assetRef: asset.assetRef,
+          action: 'PUBLISHED',
+          previousVerificationStatus: current.verificationStatus,
+          newVerificationStatus: current.verificationStatus,
+          previousPublicationStatus: current.publicationStatus,
+          newPublicationStatus: 'PUBLISHED',
+          note: payload.note,
+          actorUserId: payload.actorUserId,
+          actorRole: payload.actorRole,
+          createdAt: now,
+        });
+
+        const updatedAsset = await loadById(tx, current.assetId);
+        const observation = (updatedAsset.waterObservations ?? []).find(
+          (o) => o.id === observationId,
+        )!;
+        return { asset: updatedAsset, observation };
+      }, 'publish water observation');
+    },
+
+    async unpublishWaterObservation(observationId, payload) {
+      return await withTransaction(async (tx) => {
+        const now = new Date(payload.changedAt);
+        const [current] = await tx
+          .select()
+          .from(waterResourceObservations)
+          .where(eq(waterResourceObservations.id, observationId))
+          .limit(1);
+        if (!current) {
+          throw new AppError(404, 'OBSERVATION_NOT_FOUND', 'Water resource observation not found.');
+        }
+
+        await tx
+          .update(waterResourceObservations)
+          .set({
+            publicationStatus: 'UNPUBLISHED',
+            unpublishedByUserId: payload.actorUserId,
+            unpublishedAt: now,
+            publicationNote: payload.note,
+            updatedAt: now,
+          })
+          .where(eq(waterResourceObservations.id, observationId));
+
+        const asset = await loadById(tx, current.assetId);
+        await tx.insert(waterResourcePublicationHistory).values({
+          entityType: 'OBSERVATION',
+          entityId: observationId,
+          assetId: current.assetId,
+          assetRef: asset.assetRef,
+          action: 'UNPUBLISHED',
+          previousVerificationStatus: current.verificationStatus,
+          newVerificationStatus: current.verificationStatus,
+          previousPublicationStatus: current.publicationStatus,
+          newPublicationStatus: 'UNPUBLISHED',
+          note: payload.note,
+          actorUserId: payload.actorUserId,
+          actorRole: payload.actorRole,
+          createdAt: now,
+        });
+
+        const updatedAsset = await loadById(tx, current.assetId);
+        const observation = (updatedAsset.waterObservations ?? []).find(
+          (o) => o.id === observationId,
+        )!;
+        return { asset: updatedAsset, observation };
+      }, 'unpublish water observation');
+    },
+
+    async verifyAsset(assetId, payload) {
+      return await withTransaction(async (tx) => {
+        const now = new Date(payload.verifiedAt);
+        const [current] = await tx
+          .select()
+          .from(infrastructureRegistryAssets)
+          .where(eq(infrastructureRegistryAssets.id, assetId))
+          .limit(1);
+        if (!current) {
+          throw new AppError(404, 'ASSET_NOT_FOUND', 'Infrastructure asset not found.');
+        }
+        await tx
+          .update(infrastructureRegistryAssets)
+          .set({
+            verificationStatus: payload.decision,
+            verifiedByUserId: payload.actorUserId,
+            verifiedAt: now,
+            verificationNote: payload.note,
+            rowVersion: sql`${infrastructureRegistryAssets.rowVersion} + 1`,
+            updatedAt: now,
+          })
+          .where(eq(infrastructureRegistryAssets.id, assetId));
+
+        await tx.insert(waterResourcePublicationHistory).values({
+          entityType: 'RESOURCE',
+          entityId: assetId,
+          assetId,
+          assetRef: current.assetRef,
+          action: payload.decision === 'VERIFIED' ? 'RESOURCE_VERIFIED' : 'RESOURCE_REJECTED',
+          previousVerificationStatus: current.verificationStatus,
+          newVerificationStatus: payload.decision,
+          previousPublicationStatus: current.publicationStatus,
+          newPublicationStatus: current.publicationStatus,
+          note: payload.note,
+          actorUserId: payload.actorUserId,
+          actorRole: payload.actorRole,
+          createdAt: now,
+        });
+
+        return await loadById(tx, assetId);
+      }, 'verify water resource');
+    },
+
+    async publishAsset(assetId, payload) {
+      return await withTransaction(async (tx) => {
+        const now = new Date(payload.changedAt);
+        const [current] = await tx
+          .select()
+          .from(infrastructureRegistryAssets)
+          .where(eq(infrastructureRegistryAssets.id, assetId))
+          .limit(1);
+        if (!current) {
+          throw new AppError(404, 'ASSET_NOT_FOUND', 'Infrastructure asset not found.');
+        }
+        await tx
+          .update(infrastructureRegistryAssets)
+          .set({
+            publicationStatus: 'PUBLISHED',
+            publishedByUserId: payload.actorUserId,
+            publishedAt: now,
+            publicationNote: payload.note,
+            rowVersion: sql`${infrastructureRegistryAssets.rowVersion} + 1`,
+            updatedAt: now,
+          })
+          .where(eq(infrastructureRegistryAssets.id, assetId));
+
+        await tx.insert(waterResourcePublicationHistory).values({
+          entityType: 'RESOURCE',
+          entityId: assetId,
+          assetId,
+          assetRef: current.assetRef,
+          action: 'RESOURCE_PUBLISHED',
+          previousVerificationStatus: current.verificationStatus,
+          newVerificationStatus: current.verificationStatus,
+          previousPublicationStatus: current.publicationStatus,
+          newPublicationStatus: 'PUBLISHED',
+          note: payload.note,
+          actorUserId: payload.actorUserId,
+          actorRole: payload.actorRole,
+          createdAt: now,
+        });
+
+        return await loadById(tx, assetId);
+      }, 'publish water resource');
+    },
+
+    async unpublishAsset(assetId, payload) {
+      return await withTransaction(async (tx) => {
+        const now = new Date(payload.changedAt);
+        const [current] = await tx
+          .select()
+          .from(infrastructureRegistryAssets)
+          .where(eq(infrastructureRegistryAssets.id, assetId))
+          .limit(1);
+        if (!current) {
+          throw new AppError(404, 'ASSET_NOT_FOUND', 'Infrastructure asset not found.');
+        }
+        await tx
+          .update(infrastructureRegistryAssets)
+          .set({
+            publicationStatus: 'UNPUBLISHED',
+            unpublishedByUserId: payload.actorUserId,
+            unpublishedAt: now,
+            publicationNote: payload.note,
+            rowVersion: sql`${infrastructureRegistryAssets.rowVersion} + 1`,
+            updatedAt: now,
+          })
+          .where(eq(infrastructureRegistryAssets.id, assetId));
+
+        await tx.insert(waterResourcePublicationHistory).values({
+          entityType: 'RESOURCE',
+          entityId: assetId,
+          assetId,
+          assetRef: current.assetRef,
+          action: 'RESOURCE_UNPUBLISHED',
+          previousVerificationStatus: current.verificationStatus,
+          newVerificationStatus: current.verificationStatus,
+          previousPublicationStatus: current.publicationStatus,
+          newPublicationStatus: 'UNPUBLISHED',
+          note: payload.note,
+          actorUserId: payload.actorUserId,
+          actorRole: payload.actorRole,
+          createdAt: now,
+        });
+
+        return await loadById(tx, assetId);
+      }, 'unpublish water resource');
     },
 
     async linkIncident(payload) {

@@ -11,7 +11,6 @@ test-results/
 *.log
 .DS_Store
 Thumbs.db
-
 # Environment variables and secrets
 .env
 .env.*
@@ -43,3 +42,5 @@ test-results/
 *.log
 .DS_Store
 Thumbs.db
+
+firebase-applet-config.json

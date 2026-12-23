@@ -9,6 +9,13 @@ import {
   updateInfrastructureAssetSchema,
   updateInfrastructureStatusSchema,
 } from '../../../shared/infrastructure-intelligence.ts';
+import {
+  publishRecordSchema,
+  recordWaterMeasurementSchema,
+  toggleResourceActiveSchema,
+  unpublishRecordSchema,
+  verifyRecordSchema,
+} from '../../../shared/water-resources.ts';
 import { PERMISSIONS, hasPermission, type Permission } from '../../../shared/permissions.ts';
 import type { TokenVerifier } from '../../auth/token-verification.ts';
 import { createAuthenticateMiddleware } from '../../middleware/authenticate.ts';
@@ -452,6 +459,333 @@ export function createInfrastructureIntelligenceRouter(deps: {
           linkId,
         });
         res.status(200).json({ data, meta: makeMeta(req) });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  // --- Phase 5: Water Resource Management, 38-District Summary & 3-Stage Workflow ---
+
+  router.get(
+    '/districts/summary',
+    requirePermission(PERMISSIONS.GIS_READ),
+    async (req, res, next) => {
+      try {
+        const search = typeof req.query.search === 'string' ? req.query.search : undefined;
+        const data = await deps.infrastructureService.getDistrictSummary(req.accessScope!, search);
+        res.status(200).json({ data, meta: makeMeta(req) });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.get(
+    '/verification-queue',
+    requirePermission(PERMISSIONS.GIS_READ),
+    async (req, res, next) => {
+      try {
+        const data = await deps.infrastructureService.getVerificationQueue(req.accessScope!);
+        res.status(200).json({ data, meta: makeMeta(req) });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.get(
+    '/publication-overview',
+    requirePermission(PERMISSIONS.GIS_READ),
+    async (req, res, next) => {
+      try {
+        const data = await deps.infrastructureService.getPublicationOverview(req.accessScope!);
+        res.status(200).json({ data, meta: makeMeta(req) });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/assets/:assetRef/active',
+    requirePermission(PERMISSIONS.WATER_BALANCE_WRITE),
+    async (req, res, next) => {
+      const assetRef = String(req.params.assetRef ?? '').trim();
+      const parsed = toggleResourceActiveSchema.safeParse(req.body);
+      if (!parsed.success) {
+        next(
+          new AppError(
+            400,
+            'VALIDATION_ERROR',
+            'Invalid activation status payload.',
+            parsed.error.issues,
+          ),
+        );
+        return;
+      }
+      try {
+        const data = await deps.infrastructureService.setAssetActive(
+          req.accessScope!,
+          assetRef,
+          getActor(req),
+          parsed.data,
+        );
+        await auditAction(
+          req,
+          parsed.data.isActive ? 'WATER_RESOURCE_ACTIVATED' : 'WATER_RESOURCE_DEACTIVATED',
+          data.assetRef,
+          'ALLOW',
+          { isActive: parsed.data.isActive, reason: parsed.data.reason },
+        );
+        res.status(200).json({ data, meta: makeMeta(req) });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/assets/:assetRef/verify',
+    requireAnyPermission(PERMISSIONS.INSPECTIONS_VERIFY, PERMISSIONS.INSPECTIONS_CLOSE),
+    async (req, res, next) => {
+      const assetRef = String(req.params.assetRef ?? '').trim();
+      const parsed = verifyRecordSchema.safeParse(req.body);
+      if (!parsed.success) {
+        next(
+          new AppError(400, 'VALIDATION_ERROR', 'Invalid verification payload.', parsed.error.issues),
+        );
+        return;
+      }
+      try {
+        const data = await deps.infrastructureService.verifyAsset(
+          req.accessScope!,
+          assetRef,
+          getActor(req),
+          parsed.data,
+        );
+        await auditAction(
+          req,
+          parsed.data.decision === 'VERIFIED'
+            ? 'WATER_RESOURCE_VERIFIED'
+            : 'WATER_RESOURCE_REJECTED',
+          data.assetRef,
+          'ALLOW',
+          { decision: parsed.data.decision, note: parsed.data.note ?? null },
+        );
+        res.status(200).json({ data, meta: makeMeta(req) });
+      } catch (err) {
+        if (err instanceof AppError && err.code === 'SELF_VERIFICATION_FORBIDDEN') {
+          await auditAction(req, 'WATER_RESOURCE_SELF_VERIFY_DENIED', assetRef, 'DENY');
+        }
+        next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/assets/:assetRef/publish',
+    requirePermission(PERMISSIONS.INSPECTIONS_CLOSE),
+    async (req, res, next) => {
+      const assetRef = String(req.params.assetRef ?? '').trim();
+      const parsed = publishRecordSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        next(
+          new AppError(400, 'VALIDATION_ERROR', 'Invalid publication payload.', parsed.error.issues),
+        );
+        return;
+      }
+      try {
+        const data = await deps.infrastructureService.publishAsset(
+          req.accessScope!,
+          assetRef,
+          getActor(req),
+          parsed.data,
+        );
+        await auditAction(req, 'WATER_RESOURCE_PUBLISHED', data.assetRef, 'ALLOW', {
+          note: parsed.data.note ?? null,
+        });
+        res.status(200).json({ data, meta: makeMeta(req) });
+      } catch (err) {
+        if (err instanceof AppError && err.code === 'SELF_PUBLICATION_FORBIDDEN') {
+          await auditAction(req, 'WATER_RESOURCE_SELF_PUBLISH_DENIED', assetRef, 'DENY');
+        }
+        next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/assets/:assetRef/unpublish',
+    requirePermission(PERMISSIONS.INSPECTIONS_CLOSE),
+    async (req, res, next) => {
+      const assetRef = String(req.params.assetRef ?? '').trim();
+      const parsed = unpublishRecordSchema.safeParse(req.body);
+      if (!parsed.success) {
+        next(
+          new AppError(
+            400,
+            'VALIDATION_ERROR',
+            'Provide a reason for unpublishing this resource.',
+            parsed.error.issues,
+          ),
+        );
+        return;
+      }
+      try {
+        const data = await deps.infrastructureService.unpublishAsset(
+          req.accessScope!,
+          assetRef,
+          getActor(req),
+          parsed.data,
+        );
+        await auditAction(req, 'WATER_RESOURCE_UNPUBLISHED', data.assetRef, 'ALLOW', {
+          note: parsed.data.note,
+        });
+        res.status(200).json({ data, meta: makeMeta(req) });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/assets/:assetRef/observations',
+    requireAnyPermission(PERMISSIONS.WATER_BALANCE_WRITE, PERMISSIONS.INSPECTIONS_EXECUTE),
+    async (req, res, next) => {
+      const assetRef = String(req.params.assetRef ?? '').trim();
+      const parsed = recordWaterMeasurementSchema.safeParse(req.body);
+      if (!parsed.success) {
+        next(
+          new AppError(
+            400,
+            'VALIDATION_ERROR',
+            parsed.error.issues[0]?.message ?? 'Invalid water measurement payload.',
+            parsed.error.issues,
+          ),
+        );
+        return;
+      }
+      try {
+        const result = await deps.infrastructureService.recordWaterObservation(
+          req.accessScope!,
+          assetRef,
+          getActor(req),
+          parsed.data,
+        );
+        await auditAction(req, 'WATER_OBSERVATION_SUBMITTED', result.asset.assetRef, 'ALLOW', {
+          observationId: result.observation.id,
+          measurementType: result.observation.measurementType,
+          unit: result.observation.unit,
+          dataOrigin: result.observation.dataOrigin,
+          isCorrection: Boolean(result.observation.supersedesObservationId),
+        });
+        res.status(201).json({ data: result, meta: makeMeta(req) });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/observations/:observationId/verify',
+    requireAnyPermission(PERMISSIONS.INSPECTIONS_VERIFY, PERMISSIONS.INSPECTIONS_CLOSE),
+    async (req, res, next) => {
+      const observationId = String(req.params.observationId ?? '').trim();
+      const parsed = verifyRecordSchema.safeParse(req.body);
+      if (!parsed.success) {
+        next(
+          new AppError(400, 'VALIDATION_ERROR', 'Invalid verification payload.', parsed.error.issues),
+        );
+        return;
+      }
+      try {
+        const result = await deps.infrastructureService.verifyWaterObservation(
+          req.accessScope!,
+          observationId,
+          getActor(req),
+          parsed.data,
+        );
+        await auditAction(
+          req,
+          parsed.data.decision === 'VERIFIED'
+            ? 'WATER_OBSERVATION_VERIFIED'
+            : 'WATER_OBSERVATION_REJECTED',
+          result.asset.assetRef,
+          'ALLOW',
+          { observationId, decision: parsed.data.decision },
+        );
+        res.status(200).json({ data: result, meta: makeMeta(req) });
+      } catch (err) {
+        if (err instanceof AppError && err.code === 'SELF_VERIFICATION_FORBIDDEN') {
+          await auditAction(req, 'WATER_OBSERVATION_SELF_VERIFY_DENIED', observationId, 'DENY');
+        }
+        next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/observations/:observationId/publish',
+    requirePermission(PERMISSIONS.INSPECTIONS_CLOSE),
+    async (req, res, next) => {
+      const observationId = String(req.params.observationId ?? '').trim();
+      const parsed = publishRecordSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        next(
+          new AppError(400, 'VALIDATION_ERROR', 'Invalid publication payload.', parsed.error.issues),
+        );
+        return;
+      }
+      try {
+        const result = await deps.infrastructureService.publishWaterObservation(
+          req.accessScope!,
+          observationId,
+          getActor(req),
+          parsed.data,
+        );
+        await auditAction(req, 'WATER_OBSERVATION_PUBLISHED', result.asset.assetRef, 'ALLOW', {
+          observationId,
+        });
+        res.status(200).json({ data: result, meta: makeMeta(req) });
+      } catch (err) {
+        if (err instanceof AppError && err.code === 'SELF_PUBLICATION_FORBIDDEN') {
+          await auditAction(req, 'WATER_OBSERVATION_SELF_PUBLISH_DENIED', observationId, 'DENY');
+        }
+        next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/observations/:observationId/unpublish',
+    requirePermission(PERMISSIONS.INSPECTIONS_CLOSE),
+    async (req, res, next) => {
+      const observationId = String(req.params.observationId ?? '').trim();
+      const parsed = unpublishRecordSchema.safeParse(req.body);
+      if (!parsed.success) {
+        next(
+          new AppError(
+            400,
+            'VALIDATION_ERROR',
+            'Provide a reason for unpublishing this observation.',
+            parsed.error.issues,
+          ),
+        );
+        return;
+      }
+      try {
+        const result = await deps.infrastructureService.unpublishWaterObservation(
+          req.accessScope!,
+          observationId,
+          getActor(req),
+          parsed.data,
+        );
+        await auditAction(req, 'WATER_OBSERVATION_UNPUBLISHED', result.asset.assetRef, 'ALLOW', {
+          observationId,
+          note: parsed.data.note,
+        });
+        res.status(200).json({ data: result, meta: makeMeta(req) });
       } catch (err) {
         next(err);
       }

@@ -138,7 +138,12 @@ export class GovernmentDataProvidersService {
         }));
     }
 
-    const reservoirsAndLakes = infraItems.filter((item) => item.category === 'RESERVOIR');
+    const reservoirsAndLakes = infraItems.filter(
+      (item) =>
+        item.category === 'RESERVOIR' ||
+        item.category === 'LAKE' ||
+        item.category === 'TANK_POND',
+    );
     const syntheticDemoIncluded =
       infraItems.some((i) => i.isSyntheticDemo) ||
       portalMode === 'IN_MEMORY_DEMO' && (supplyRecord !== null || districtAnnouncements.length > 0);

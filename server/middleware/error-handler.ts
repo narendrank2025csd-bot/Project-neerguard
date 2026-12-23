@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
+import { ZodError } from 'zod';
 import type { ApiErrorResponse } from '../../shared/api.ts';
 import { DatabaseError } from '../db/errors.ts';
 
@@ -35,6 +36,18 @@ export function errorHandler(
         message: err.message,
         requestId,
         ...(err.details ? { details: err.details } : {}),
+      },
+    });
+    return;
+  }
+
+  if (err instanceof ZodError) {
+    res.status(400).json({
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid request payload.',
+        requestId,
+        details: err.issues,
       },
     });
     return;

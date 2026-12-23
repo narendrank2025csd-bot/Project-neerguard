@@ -113,3 +113,68 @@ export const dataImportAuditEvents = pgTable(
   },
   (table) => [index('idx_data_import_audit_batch').on(table.batchId, table.occurredAt)],
 );
+
+export const governmentDataSources = pgTable(
+  'government_data_sources',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    sourceKey: text('source_key').notNull().unique(),
+    category: text('category').notNull(),
+    agencyNameEn: text('agency_name_en').notNull(),
+    agencyNameTa: text('agency_name_ta').notNull(),
+    officialPortalUrl: text('official_portal_url').notNull(),
+    apiBaseUrl: text('api_base_url'),
+    integrationMethod: text('integration_method').notNull(),
+    verificationStatus: text('verification_status').notNull(),
+    isConnected: boolean('is_connected').notNull().default(false),
+    requiresAuth: boolean('requires_auth').notNull().default(false),
+    licenseSummary: text('license_summary').notNull(),
+    updateFrequency: text('update_frequency').notNull(),
+    geographicCoverage: text('geographic_coverage').notNull(),
+    lastCheckedAt: timestamp('last_checked_at', { withTimezone: true }),
+    lastCheckStatus: text('last_check_status'),
+    lastCheckHttpCode: integer('last_check_http_code'),
+    lastCheckNote: text('last_check_note'),
+    rowVersion: integer('row_version').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('idx_gov_sources_status').on(table.verificationStatus, table.isConnected),
+    check('chk_gov_sources_row_version', sql`${table.rowVersion} >= 1`),
+  ],
+);
+
+export const governmentSourceSyncRuns = pgTable(
+  'government_source_sync_runs',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    sourceId: uuid('source_id').references(() => governmentDataSources.id, {
+      onDelete: 'restrict',
+    }),
+    sourceKey: text('source_key').notNull(),
+    datasetIdentifier: text('dataset_identifier').notNull(),
+    resourceIdentifier: text('resource_identifier'),
+    syncAction: text('sync_action').notNull(),
+    status: text('status').notNull(),
+    httpStatusCode: integer('http_status_code'),
+    recordsFetched: integer('records_fetched').notNull().default(0),
+    recordsValid: integer('records_valid').notNull().default(0),
+    recordsInvalid: integer('records_invalid').notNull().default(0),
+    recordsUnmappedDistrict: integer('records_unmapped_district').notNull().default(0),
+    stagedImportRef: text('staged_import_ref'),
+    sourceUrl: text('source_url'),
+    errorSummary: text('error_summary'),
+    metadata: jsonb('metadata').$type<Record<string, unknown>>().notNull().default({}),
+    actorUserId: text('actor_user_id').notNull(),
+    actorRole: text('actor_role').notNull(),
+    occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('idx_gov_sync_runs_source_time').on(table.sourceKey, table.occurredAt),
+    check(
+      'chk_gov_sync_counts_nonneg',
+      sql`${table.recordsFetched} >= 0 AND ${table.recordsValid} >= 0 AND ${table.recordsInvalid} >= 0 AND ${table.recordsUnmappedDistrict} >= 0`,
+    ),
+  ],
+);

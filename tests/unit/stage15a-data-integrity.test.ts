@@ -39,6 +39,9 @@ function makeEmptyPostgresInfraRepo(): InfrastructureRepository {
     async findByRef() {
       return null;
     },
+    async findObservationById() {
+      return null;
+    },
     async create() {
       throw new Error('not needed');
     },
@@ -48,6 +51,9 @@ function makeEmptyPostgresInfraRepo(): InfrastructureRepository {
     async updateStatus() {
       throw new Error('not needed');
     },
+    async setAssetActive() {
+      throw new Error('not needed');
+    },
     async addInspection() {
       throw new Error('not needed');
     },
@@ -55,6 +61,27 @@ function makeEmptyPostgresInfraRepo(): InfrastructureRepository {
       throw new Error('not needed');
     },
     async addReservoirObservation() {
+      throw new Error('not needed');
+    },
+    async addWaterObservation() {
+      throw new Error('not needed');
+    },
+    async verifyWaterObservation() {
+      throw new Error('not needed');
+    },
+    async publishWaterObservation() {
+      throw new Error('not needed');
+    },
+    async unpublishWaterObservation() {
+      throw new Error('not needed');
+    },
+    async verifyAsset() {
+      throw new Error('not needed');
+    },
+    async publishAsset() {
+      throw new Error('not needed');
+    },
+    async unpublishAsset() {
       throw new Error('not needed');
     },
     async linkIncident() {

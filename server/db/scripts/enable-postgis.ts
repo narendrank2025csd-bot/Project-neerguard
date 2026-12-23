@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import pg from 'pg';
-import { buildPoolConfig, loadDatabaseParams } from '../config.ts';
+import { buildAdminDatabaseEnv, buildPoolConfig, loadDatabaseParams } from '../config.ts';
 import {
   EXPECTED_GEO_TABLES,
   EXPECTED_GIST_INDEXES,
@@ -100,11 +100,7 @@ async function main(): Promise<void> {
   const args = new Set(process.argv.slice(2));
   const dryRun = args.has('--check') || args.has('--dry-run');
 
-  const params = loadDatabaseParams({
-    ...process.env,
-    SQL_USER: process.env.SQL_ADMIN_USER ?? process.env.SQL_USER,
-    SQL_PASSWORD: process.env.SQL_ADMIN_PASSWORD ?? process.env.SQL_PASSWORD,
-  });
+  const params = loadDatabaseParams(buildAdminDatabaseEnv(process.env));
 
   const pool = new pg.Pool(buildPoolConfig(params));
   const client = await pool.connect();

@@ -7,6 +7,7 @@ import {
   isAccountOperational,
 } from '../../shared/permissions.ts';
 import { isAccountStatusTransitionAllowed } from '../../server/services/user-approval.service.ts';
+import { shouldCheckTokenRevocation } from '../../server/auth/token-verification.ts';
 
 describe('Role-based permission matrix (strict separation)', () => {
   it('separates SYSTEM_ADMIN from operational water-management permissions', () => {
@@ -76,5 +77,14 @@ describe('Account status lifecycle transitions', () => {
     expect(isAccountStatusTransitionAllowed('APPROVED', 'REJECTED')).toBe(false);
     expect(isAccountStatusTransitionAllowed('SUSPENDED', 'APPROVED')).toBe(true);
     expect(isAccountStatusTransitionAllowed('REJECTED', 'APPROVED')).toBe(true);
+  });
+});
+
+describe('Firebase ID token revocation check policy', () => {
+  it('enables revocation checks when service account or Cloud Run credentials are present', () => {
+    expect(shouldCheckTokenRevocation({})).toBe(false);
+    expect(shouldCheckTokenRevocation({ GOOGLE_APPLICATION_CREDENTIALS: '   ' })).toBe(false);
+    expect(shouldCheckTokenRevocation({ GOOGLE_APPLICATION_CREDENTIALS: '/secrets/sa.json' })).toBe(true);
+    expect(shouldCheckTokenRevocation({ K_SERVICE: 'neerguard-prod' })).toBe(true);
   });
 });

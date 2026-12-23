@@ -74,6 +74,7 @@ import {
 import { CitizenPortalService } from '../../services/citizen-portal.service.ts';
 import { DataImportsService } from '../../services/data-imports.service.ts';
 import { InfrastructureIntelligenceService } from '../../services/infrastructure-intelligence.service.ts';
+import type { NwdpCkanService } from '../../services/nwdp-ckan.service.ts';
 import { createAdminUsersRouter } from './admin/users.routes.ts';
 import { createAuthRouter } from './auth.routes.ts';
 import { createCommandCentreRouter } from './command-centre.routes.ts';
@@ -96,6 +97,7 @@ export interface V1RouterDependencies {
   geographicService?: GeographicIntelligenceService;
   infrastructureService?: InfrastructureIntelligenceService;
   dataImportsService?: DataImportsService;
+  nwdpService?: NwdpCkanService;
   citizenPortalService?: CitizenPortalService;
   auditRecorder?: SecurityAuditRecorder;
   resolveZoneParentDistrict?: (zoneId: string) => Promise<string | undefined>;
@@ -375,6 +377,7 @@ export function createV1Router(env: AppEnv, deps: V1RouterDependencies = {}): Ro
       authService,
       dataImportsService,
       auditRecorder,
+      nwdpService: deps.nwdpService,
     }),
   );
   router.use(

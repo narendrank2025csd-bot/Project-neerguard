@@ -16,6 +16,7 @@ async function bootstrap(): Promise<void> {
   const env = loadEnv();
   const dbDiag = getDatabaseConfigDiagnostics(env);
   const dataMode = resolveApplicationDataMode(env);
+
   if (!dbDiag.configured) {
     console.warn(
       `NEERGUARD DB readiness: mode=${dataMode}, configured=false, missing=${dbDiag.missingRequiredVars.join(',') || 'none'}`,
@@ -25,6 +26,7 @@ async function bootstrap(): Promise<void> {
       `NEERGUARD DB readiness: mode=${dataMode}, incomplete_params=${dbDiag.missingRequiredVars.join(',')}`,
     );
   }
+
   const app = createApiApp(env);
 
   if (env.NODE_ENV !== 'production') {

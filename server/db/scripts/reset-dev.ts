@@ -1,6 +1,11 @@
 import 'dotenv/config';
 import pg from 'pg';
-import { buildPoolConfig, loadDatabaseParams } from '../config.ts';
+import {
+  buildAdminDatabaseEnv,
+  buildPoolConfig,
+  loadDatabaseParams,
+  resolveNonEmptyEnv,
+} from '../config.ts';
 
 /**
  * Local-only destructive reset helper.
@@ -11,7 +16,7 @@ async function resetLocalDevelopmentDatabase(): Promise<void> {
     throw new Error('Refusing to reset database when NODE_ENV=production.');
   }
 
-  const host = (process.env.SQL_HOST ?? 'localhost').toLowerCase();
+  const host = resolveNonEmptyEnv(process.env.SQL_HOST, undefined, 'localhost').toLowerCase();
   const isLocalHost = host === 'localhost' || host === '127.0.0.1' || host === '::1';
   if (!isLocalHost && process.env.ALLOW_NON_LOCAL_DEV_RESET !== 'true') {
     throw new Error(
@@ -19,11 +24,7 @@ async function resetLocalDevelopmentDatabase(): Promise<void> {
     );
   }
 
-  const params = loadDatabaseParams({
-    ...process.env,
-    SQL_USER: process.env.SQL_ADMIN_USER ?? process.env.SQL_USER,
-    SQL_PASSWORD: process.env.SQL_ADMIN_PASSWORD ?? process.env.SQL_PASSWORD,
-  });
+  const params = loadDatabaseParams(buildAdminDatabaseEnv(process.env));
 
   const pool = new pg.Pool(buildPoolConfig(params));
   const client = await pool.connect();

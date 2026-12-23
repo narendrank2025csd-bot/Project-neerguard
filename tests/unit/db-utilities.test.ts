@@ -6,6 +6,13 @@ import {
 import { computeAuditEntryHash, verifyAuditChain } from '../../server/db/utils/audit-hash.ts';
 import { buildHierarchyPath, wouldCreateHierarchyCycle } from '../../server/db/utils/hierarchy.ts';
 import { resolveInitialAccountAssignment } from '../../server/db/utils/bootstrap-admin.ts';
+import {
+  buildAdminDatabaseEnv,
+  buildPoolConfig,
+  hasLocalDatabaseEnv,
+  loadDatabaseParams,
+  resolveNonEmptyEnv,
+} from '../../server/db/config.ts';
 
 describe('Telemetry payload hashing & validation', () => {
   it('produces identical hashes for equivalent numeric representations', () => {
@@ -152,5 +159,73 @@ describe('Bootstrap admin assignment policy', () => {
       status: 'PENDING_APPROVAL',
       reason: 'NEW_USER_PENDING_APPROVAL',
     });
+  });
+});
+
+describe('PostgreSQL connection & admin env resolution', () => {
+  it('treats empty and whitespace-only env placeholders as unset during fallback', () => {
+    expect(resolveNonEmptyEnv('', 'neerguard_app', 'postgres')).toBe('neerguard_app');
+    expect(resolveNonEmptyEnv('   ', 'neerguard_app', 'postgres')).toBe('neerguard_app');
+    expect(resolveNonEmptyEnv('migrator', 'neerguard_app', 'postgres')).toBe('migrator');
+    expect(resolveNonEmptyEnv('', '', 'localhost')).toBe('localhost');
+  });
+
+  it('prefers non-empty SQL_ADMIN_* credentials and falls back cleanly when blank', () => {
+    const fallbackEnv = buildAdminDatabaseEnv({
+      SQL_HOST: 'db.internal',
+      SQL_DB_NAME: 'neerguard_dev',
+      SQL_USER: 'neerguard_app',
+      SQL_PASSWORD: 'runtime-password',
+      SQL_ADMIN_USER: '',
+      SQL_ADMIN_PASSWORD: '   ',
+    });
+    expect(fallbackEnv.SQL_USER).toBe('neerguard_app');
+    expect(fallbackEnv.SQL_PASSWORD).toBe('runtime-password');
+
+    const adminEnv = buildAdminDatabaseEnv({
+      SQL_HOST: 'db.internal',
+      SQL_DB_NAME: 'neerguard_dev',
+      SQL_USER: 'neerguard_app',
+      SQL_PASSWORD: 'runtime-password',
+      SQL_ADMIN_USER: 'neerguard_admin',
+      SQL_ADMIN_PASSWORD: 'admin-password',
+    });
+    expect(adminEnv.SQL_USER).toBe('neerguard_admin');
+    expect(adminEnv.SQL_PASSWORD).toBe('admin-password');
+  });
+
+  it('validates pool TLS enforcement, timeouts, and rejects incomplete/whitespace env', () => {
+    expect(
+      hasLocalDatabaseEnv({
+        SQL_HOST: ' ',
+        SQL_DB_NAME: 'neerguard_dev',
+        SQL_USER: 'neerguard_app',
+        SQL_PASSWORD: 'secret',
+      }),
+    ).toBe(false);
+
+    const params = loadDatabaseParams({
+      SQL_HOST: 'pg.example.gov.in',
+      SQL_PORT: '5432',
+      SQL_DB_NAME: 'neerguard_prod',
+      SQL_USER: 'neerguard_app',
+      SQL_PASSWORD: 'secret-value-not-logged',
+      SQL_SSL: 'true',
+      SQL_POOL_MAX: '20',
+    });
+    const poolCfg = buildPoolConfig(params);
+    expect(poolCfg.ssl).toEqual({ rejectUnauthorized: true });
+    expect(poolCfg.max).toBe(20);
+    expect(poolCfg.idleTimeoutMillis).toBe(30_000);
+    expect(poolCfg.connectionTimeoutMillis).toBe(10_000);
+
+    expect(() =>
+      loadDatabaseParams({
+        SQL_HOST: 'pg.example.gov.in',
+        SQL_DB_NAME: 'neerguard_prod',
+        SQL_USER: '',
+        SQL_PASSWORD: 'secret-value-not-logged',
+      }),
+    ).toThrow(/SQL_USER/);
   });
 });
